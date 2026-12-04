@@ -8,21 +8,41 @@ const STORE_KEY = 'workout-tracker-v1';
 
 const DEFAULT_EXERCISES = {
   Chest: ['Bench Press', 'Incline Bench Press', 'Decline Bench Press', 'Dumbbell Bench Press', 'Incline Dumbbell Press',
-    'Dumbbell Fly', 'Cable Crossover', 'Chest Press Machine', 'Pec Deck', 'Push-up', 'Chest Dips'],
+    'Dumbbell Fly', 'Cable Crossover', 'Chest Press Machine', 'Pec Deck', 'Push-up', 'Chest Dips',
+    'Incline Machine Press', 'Smith Machine Bench Press', 'Cable Fly', 'Incline Cable Fly', 'Low Cable Crossover',
+    'Dumbbell Pullover', 'Floor Press', 'Incline Push-up', 'Decline Push-up', 'Svend Press'],
   Back: ['Deadlift', 'Pull-up', 'Chin-up', 'Lat Pulldown', 'Barbell Row', 'Dumbbell Row', 'Seated Cable Row',
-    'T-Bar Row', 'Face Pull', 'Back Extension'],
+    'T-Bar Row', 'Face Pull', 'Back Extension',
+    'Close-Grip Lat Pulldown', 'Straight-Arm Pulldown', 'Single-Arm Cable Row', 'Chest-Supported Row', 'Machine Row',
+    'High Row Machine', 'Inverted Row', 'Rack Pull', 'Sumo Deadlift', 'Good Morning', 'Superman'],
   Shoulders: ['Overhead Press', 'Dumbbell Shoulder Press', 'Arnold Press', 'Lateral Raise', 'Front Raise',
-    'Rear Delt Fly', 'Upright Row', 'Shrug'],
-  Legs: ['Squat', 'Front Squat', 'Hack Squat', 'Goblet Squat', 'Leg Press', 'Romanian Deadlift', 'Lunge',
-    'Bulgarian Split Squat', 'Leg Extension', 'Leg Curl', 'Hip Thrust', 'Calf Raise'],
-  Biceps: ['Barbell Curl', 'Dumbbell Curl', 'Hammer Curl', 'Preacher Curl', 'Cable Curl', 'Concentration Curl'],
+    'Rear Delt Fly', 'Upright Row', 'Shrug',
+    'Machine Shoulder Press', 'Seated Barbell Press', 'Push Press', 'Cable Lateral Raise', 'Reverse Pec Deck',
+    'Bent-Over Rear Delt Raise', 'Front Plate Raise', 'Cuban Press', 'External Rotation', 'Dumbbell Shrug'],
+  Biceps: ['Barbell Curl', 'Dumbbell Curl', 'Hammer Curl', 'Preacher Curl', 'Cable Curl', 'Concentration Curl',
+    'EZ-Bar Curl', 'Incline Dumbbell Curl', 'Spider Curl', 'Machine Preacher Curl', 'Rope Hammer Curl',
+    'Overhead Cable Curl', 'Drag Curl'],
   Triceps: ['Tricep Pushdown', 'Skull Crusher', 'Overhead Tricep Extension', 'Close-Grip Bench Press',
-    'Tricep Dips', 'Tricep Kickback'],
-  Core: ['Plank', 'Crunch', 'Hanging Leg Raise', 'Cable Crunch', 'Russian Twist', 'Ab Wheel Rollout'],
-  'Full body': ['Clean and Press', 'Kettlebell Swing', 'Burpee', "Farmer's Walk"],
+    'Tricep Dips', 'Tricep Kickback',
+    'Rope Pushdown', 'Reverse-Grip Pushdown', 'Cable Overhead Extension', 'Single-Arm Cable Extension',
+    'Lying Dumbbell Extension', 'Diamond Push-up', 'Bench Dips', 'JM Press', 'Tate Press'],
+  Forearms: ['Wrist Curl', 'Dumbbell Wrist Curl', 'Reverse Wrist Curl', 'Cable Wrist Curl', 'Reverse Curl',
+    'Reverse Cable Curl', 'Zottman Curl', 'Wrist Roller', 'Plate Pinch', 'Finger Curl'],
+  Legs: ['Squat', 'Front Squat', 'Hack Squat', 'Goblet Squat', 'Leg Press', 'Romanian Deadlift', 'Lunge',
+    'Bulgarian Split Squat', 'Leg Extension', 'Leg Curl', 'Hip Thrust', 'Calf Raise',
+    'Smith Machine Squat', 'Box Squat', 'Walking Lunge', 'Reverse Lunge', 'Step-up', 'Seated Leg Curl',
+    'Stiff-Leg Deadlift', 'Glute-Ham Raise', 'Glute Bridge', 'Single-Leg Glute Bridge', 'Cable Kickback',
+    'Hip Abduction Machine', 'Hip Adduction Machine', 'Seated Calf Raise', 'Leg Press Calf Raise'],
+  Core: ['Plank', 'Crunch', 'Hanging Leg Raise', 'Cable Crunch', 'Russian Twist', 'Ab Wheel Rollout',
+    'Side Plank', 'Lying Leg Raise', 'Bicycle Crunch', 'Reverse Crunch', 'Decline Crunch', 'Sit-up', 'Oblique Crunch',
+    'Ab Crunch Machine', 'Dead Bug', 'Mountain Climber', 'Flutter Kicks', 'Pallof Press', 'Cable Woodchop'],
+  'Full body': ['Clean and Press', 'Kettlebell Swing', 'Burpee', "Farmer's Walk",
+    'Power Clean', 'Hang Clean', 'Kettlebell Thruster', 'Turkish Get-up', 'Box Jump', 'Sled Push', 'Battle Ropes'],
 };
 const MUSCLES = Object.keys(DEFAULT_EXERCISES);
-const MUSCLE_ICONS = { Chest: '🏋️', Back: '🧗', Shoulders: '🤸', Legs: '🦵', Biceps: '💪', Triceps: '🦾', Core: '🎯', 'Full body': '🔥' };
+const MUSCLE_ICONS = {
+  Chest: '🏋️', Back: '🧗', Shoulders: '🤸', Biceps: '💪', Triceps: '🦾', Forearms: '✊', Legs: '🦵', Core: '🎯', 'Full body': '🔥',
+};
 
 // Extra fields an activity can have (on top of duration + intensity + notes)
 const FIELD_DEFS = {
@@ -876,7 +896,7 @@ const MUSCLE_TO_MAP = {
 // Custom exercises only have a muscle group
 const GROUP_TO_MUSCLES = {
   Chest: ['chest'], Back: ['lats', 'middle back'], Shoulders: ['shoulders'], Legs: ['quadriceps', 'hamstrings', 'glutes'],
-  Biceps: ['biceps'], Triceps: ['triceps'], Core: ['abdominals'], 'Full body': ['quadriceps', 'chest', 'shoulders', 'abdominals'],
+  Biceps: ['biceps'], Triceps: ['triceps'], Forearms: ['forearms'], Core: ['abdominals'], 'Full body': ['quadriceps', 'chest', 'shoulders', 'abdominals'],
 };
 
 function exMuscles(e) {
@@ -960,7 +980,26 @@ function openMuscleList(muscle) {
         <button class="btn primary" type="submit">Add</button>
       </form>
     </details>
-    <div class="pick-list">${list.map(e => pickItem(e, lastText(e))).join('')}</div>`);
+    <div class="pick-list">${sectionedList(muscle, list, e => pickItem(e, lastText(e)))}</div>`);
+}
+
+// Long groups are split into sections by each exercise's main muscle
+const SECTIONS = {
+  Legs: { quadriceps: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes & hips', abductors: 'Glutes & hips', adductors: 'Glutes & hips', calves: 'Calves' },
+  Back: { lats: 'Lats: pull-ups & pulldowns', 'middle back': 'Rows (mid back)', shoulders: 'Rows (mid back)', 'lower back': 'Lower back & deadlifts', hamstrings: 'Lower back & deadlifts' },
+  Shoulders: { shoulders: 'Delts', traps: 'Traps' },
+};
+
+function sectionedList(muscle, list, renderItem) {
+  const map = SECTIONS[muscle];
+  if (!map) return list.map(renderItem).join('');
+  const groups = {};
+  for (const e of list) {
+    const label = e.custom ? 'Your exercises' : map[exInfo(e.id)?.primary[0]] || 'Other';
+    (groups[label] ||= []).push(e);
+  }
+  return ['Your exercises', ...new Set(Object.values(map)), 'Other'].filter(l => groups[l])
+    .map(l => `<h3>${esc(l)}</h3>${groups[l].map(renderItem).join('')}`).join('');
 }
 
 function filterExercises(q) {
