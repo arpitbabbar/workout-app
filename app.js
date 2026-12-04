@@ -155,7 +155,7 @@ function save() {
 }
 
 let state = loadState();
-const ui = { tab: 'today', date: todayStr(), calMonth: todayStr().slice(0, 7), progressEx: null, progressCardio: null };
+const ui = { tab: 'today', date: todayStr(), calMonth: todayStr().slice(0, 7), progressEx: null, progressCardio: null, heatDays: 7 };
 
 const getDay = date => state.days[date] || null;
 function ensureDay(date) {
@@ -671,9 +671,60 @@ function renderRecentDay(date) {
 function renderProgress() {
   return `<header class="page-head"><h1>Progress</h1></header>
     ${renderWeekly()}
+    ${renderMuscleHeat()}
     ${renderExerciseProgress()}
     ${renderCardioProgress()}
     ${renderBests()}`;
+}
+
+const MUSCLE_LABELS = {
+  chest: 'Chest', shoulders: 'Shoulders', lats: 'Lats', 'middle back': 'Upper back', 'lower back': 'Lower back',
+  traps: 'Traps', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', quadriceps: 'Quads',
+  hamstrings: 'Hamstrings', glutes: 'Glutes', calves: 'Calves', abdominals: 'Abs', adductors: 'Inner thighs',
+  abductors: 'Outer hips', neck: 'Neck',
+};
+// Muscles worth a warning when they get no sets at all
+const KEY_MUSCLES = ['chest', 'shoulders', 'lats', 'middle back', 'biceps', 'triceps', 'quadriceps', 'hamstrings', 'glutes', 'abdominals'];
+
+// Sets per muscle over the last `days` days: main muscles count 1 per set, secondary muscles ½
+function muscleSets(days) {
+  const sets = {};
+  for (let i = 0; i < days; i++) {
+    const d = getDay(addDays(todayStr(), -i));
+    if (!d || !d.workout) continue;
+    for (const ex of d.workout.exercises) {
+      const n = filledSets(ex.sets).length;
+      if (!n) continue;
+      const m = exMuscles(exById(ex.exId));
+      for (const x of m.primary) sets[x] = (sets[x] || 0) + n;
+      for (const x of m.secondary) sets[x] = (sets[x] || 0) + n / 2;
+    }
+  }
+  return sets;
+}
+
+function renderMuscleHeat() {
+  const days = ui.heatDays, k = days / 7;
+  const sets = muscleSets(days);
+  const areaSets = {};
+  for (const [m, n] of Object.entries(sets)) for (const a of MUSCLE_TO_MAP[m] || []) areaSets[a] = (areaSets[a] || 0) + n;
+  const level = n => !n ? '' : n >= 10 * k ? 'h3' : n >= 4 * k ? 'h2' : 'h1';
+  const rows = Object.entries(sets).filter(([m]) => MUSCLE_LABELS[m]).sort((a, b) => b[1] - a[1]);
+  const max = rows.length ? rows[0][1] : 1;
+  const missing = KEY_MUSCLES.filter(m => !sets[m]);
+  const fmt = n => Number.isInteger(n) ? n : n.toFixed(1);
+  return `<section class="card">
+    <h2>💪 Muscles trained</h2>
+    <div class="chips">${[7, 30].map(d => `<button class="chip${d === days ? ' active' : ''}" data-action="heat-days" data-days="${d}">Last ${d} days</button>`).join('')}</div>
+    ${bodyMap(a => level(areaSets[a]))}
+    <div class="legend"><span><i class="dot heat-1"></i>A little</span><span><i class="dot heat-2"></i>Some</span><span><i class="dot heat-3"></i>A lot</span></div>
+    ${rows.length ? `<h3>Sets per muscle</h3>
+      <ul class="muscle-bars">${rows.map(([m, n]) => `<li><span>${MUSCLE_LABELS[m]}</span>
+        <span class="bar"><i class="${level(n)}" style="width:${Math.max(4, n / max * 100)}%"></i></span><strong>${fmt(n)}</strong></li>`).join('')}</ul>
+      ${missing.length ? `<p class="heat-warn">⚠️ Not trained: ${missing.map(m => MUSCLE_LABELS[m]).join(', ')}</p>` : ''}`
+      : `<p class="muted">No workouts in the last ${days} days.</p>`}
+    <p class="muted small">Main muscles count 1 per set, secondary muscles count ½.</p>
+  </section>`;
 }
 
 function renderWeekly() {
@@ -904,14 +955,19 @@ function exMuscles(e) {
   return i ? { primary: i.primary, secondary: i.secondary } : { primary: GROUP_TO_MUSCLES[e.muscle] || [], secondary: [] };
 }
 
-function bodyMapSvg(primary, secondary) {
+// Front + back body diagram; classFor(area) gives the colour class for each muscle area
+function bodyMap(classFor) {
   if (typeof BODY_MAP === 'undefined') return '';
-  const p = new Set(primary.flatMap(m => MUSCLE_TO_MAP[m] || []));
-  const s = new Set(secondary.flatMap(m => MUSCLE_TO_MAP[m] || []));
   const view = side => `<figure><svg class="body-map" viewBox="0 0 1000 2200" role="img" aria-label="Muscles, ${side} view">
-    ${BODY_MAP[side].map(([m, pts]) => `<polygon points="${pts}"${p.has(m) ? ' class="p"' : s.has(m) ? ' class="s"' : ''}/>`).join('')}
+    ${BODY_MAP[side].map(([area, pts]) => { const c = classFor(area); return `<polygon points="${pts}"${c ? ` class="${c}"` : ''}/>`; }).join('')}
     </svg><figcaption>${cap(side)}</figcaption></figure>`;
   return `<div class="body-maps">${view('front')}${view('back')}</div>`;
+}
+
+function bodyMapSvg(primary, secondary) {
+  const p = new Set(primary.flatMap(m => MUSCLE_TO_MAP[m] || []));
+  const s = new Set(secondary.flatMap(m => MUSCLE_TO_MAP[m] || []));
+  return bodyMap(area => p.has(area) ? 'p' : s.has(area) ? 's' : '');
 }
 
 const exThumb = e => exInfo(e.id)?.img
@@ -1625,6 +1681,16 @@ const actions = {
     }
   },
   'exercise-settings'({ id }) { openExerciseSettings(id); },
+  'quick-kg'({ ei, si, kg }) {
+    const s = currentWorkout().exercises[ei].sets[si];
+    s.kg = Number(kg);
+    const input = app.querySelector(`[data-field="set-kg"][data-ei="${ei}"][data-si="${si}"]`);
+    input.value = s.kg;
+    save(); updateSummary(); hideQuickPick();
+    // Straight on to the reps box
+    app.querySelector(`[data-field="set-reps"][data-ei="${ei}"][data-si="${si}"]`).focus();
+  },
+  'heat-days'({ days }) { ui.heatDays = Number(days); render(); },
   'exercise-info'({ id, picker }) { openExerciseInfo(id, !!picker); },
   'open-plates'({ ei }) { openPlateCalc(ei); },
   'plate-bar'({ bar }) {
@@ -1718,6 +1784,48 @@ document.addEventListener('submit', e => {
   if (e.target.id === 'activity-form') saveActivityForm(e.target);
   if (e.target.id === 'exercise-form') createExercise(e.target);
   if (e.target.id === 'ex-settings-form') saveExerciseSettings(e.target);
+});
+
+// Quick-pick weights: nearby weights appear under the kg box you're typing in
+function quickPickWeights(ex, si, current) {
+  const step = exPrefs(exById(ex.exId)).step;
+  const work = workingIndexes(ex.sets)[si];
+  const hint = work >= 0 ? setHint(suggestion(ex.exId, ui.date), work) : null;
+  const prev = ex.sets.slice(0, si).reverse().find(s => s.kg > 0);
+  // What you typed, else the set before (today's choice), else today's suggestion
+  const base = current > 0 ? current : (prev && prev.kg) || (hint && hint.kg) || 0;
+  if (!base) return { base: 0, weights: [5, 10, 15, 20, 25, 30, 40] };
+  return { base, weights: [-2, -1, 0, 1, 2].map(n => Math.round((base + n * step) * 100) / 100).filter(v => v > 0) };
+}
+
+function showQuickPick(input) {
+  hideQuickPick();
+  const { ei, si } = input.dataset;
+  const ex = currentWorkout().exercises[ei];
+  const current = num(input.value);
+  const row = document.createElement('div');
+  row.className = 'quick-pick';
+  const { base, weights } = quickPickWeights(ex, Number(si), current);
+  row.innerHTML = weights.map(kg => `<button type="button" class="chip${kg === current ? ' active' : kg === base ? ' base' : ''}"
+    data-action="quick-kg" data-ei="${ei}" data-si="${si}" data-kg="${kg}">${fmtKg(kg)}</button>`).join('');
+  input.closest('.set-row').after(row);
+}
+
+function hideQuickPick() {
+  document.querySelectorAll('.quick-pick').forEach(el => el.remove());
+}
+
+document.addEventListener('focusin', e => {
+  if (e.target.dataset && e.target.dataset.field === 'set-kg') showQuickPick(e.target);
+  else if (!e.target.closest || !e.target.closest('.quick-pick')) hideQuickPick();
+});
+document.addEventListener('focusout', e => {
+  if (!e.target.dataset || e.target.dataset.field !== 'set-kg') return;
+  // Wait a moment so a tap on a weight button still counts
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (!(a && a.dataset && a.dataset.field === 'set-kg') && !(a && a.closest && a.closest('.quick-pick'))) hideQuickPick();
+  }, 300);
 });
 
 document.addEventListener('keydown', e => {
