@@ -27,17 +27,19 @@ const DEFAULT_EXERCISES = {
     'Rope Pushdown', 'Reverse-Grip Pushdown', 'Cable Overhead Extension', 'Single-Arm Cable Extension',
     'Lying Dumbbell Extension', 'Diamond Push-up', 'Bench Dips', 'JM Press', 'Tate Press'],
   Forearms: ['Wrist Curl', 'Dumbbell Wrist Curl', 'Reverse Wrist Curl', 'Cable Wrist Curl', 'Reverse Curl',
-    'Reverse Cable Curl', 'Zottman Curl', 'Wrist Roller', 'Plate Pinch', 'Finger Curl'],
+    'Reverse Cable Curl', 'Zottman Curl', 'Wrist Roller', 'Plate Pinch', 'Finger Curl', 'Dead Hang'],
   Legs: ['Squat', 'Front Squat', 'Hack Squat', 'Goblet Squat', 'Leg Press', 'Romanian Deadlift', 'Lunge',
     'Bulgarian Split Squat', 'Leg Extension', 'Leg Curl', 'Hip Thrust', 'Calf Raise',
     'Smith Machine Squat', 'Box Squat', 'Walking Lunge', 'Reverse Lunge', 'Step-up', 'Seated Leg Curl',
     'Stiff-Leg Deadlift', 'Glute-Ham Raise', 'Glute Bridge', 'Single-Leg Glute Bridge', 'Cable Kickback',
-    'Hip Abduction Machine', 'Hip Adduction Machine', 'Seated Calf Raise', 'Leg Press Calf Raise'],
+    'Hip Abduction Machine', 'Hip Adduction Machine', 'Seated Calf Raise', 'Leg Press Calf Raise', 'Wall Sit'],
   Core: ['Plank', 'Crunch', 'Hanging Leg Raise', 'Cable Crunch', 'Russian Twist', 'Ab Wheel Rollout',
     'Side Plank', 'Lying Leg Raise', 'Bicycle Crunch', 'Reverse Crunch', 'Decline Crunch', 'Sit-up', 'Oblique Crunch',
-    'Ab Crunch Machine', 'Dead Bug', 'Mountain Climber', 'Flutter Kicks', 'Pallof Press', 'Cable Woodchop'],
+    'Ab Crunch Machine', 'Dead Bug', 'Mountain Climber', 'Flutter Kicks', 'Pallof Press', 'Cable Woodchop',
+    'Hollow Body Hold', 'L-Sit'],
   'Full body': ['Clean and Press', 'Kettlebell Swing', 'Burpee', "Farmer's Walk",
-    'Power Clean', 'Hang Clean', 'Kettlebell Thruster', 'Turkish Get-up', 'Box Jump', 'Sled Push', 'Battle Ropes'],
+    'Power Clean', 'Hang Clean', 'Kettlebell Thruster', 'Turkish Get-up', 'Box Jump', 'Sled Push', 'Battle Ropes',
+    'Suitcase Carry', 'Overhead Carry'],
 };
 const MUSCLES = Object.keys(DEFAULT_EXERCISES);
 const MUSCLE_ICONS = {
@@ -103,7 +105,27 @@ const weekStart = s => { const d = parseYmd(s); return addDays(s, -((d.getDay() 
 const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
 const fmtNum = n => Math.round(n).toLocaleString();
 const fmtKg = n => String(Math.round((n || 0) * 100) / 100);
-const fmtSet = s => s.kg ? `${fmtKg(s.kg)}×${s.reps}` : `${s.reps} reps`;
+// How a set is measured: reps (default), seconds held, or metres carried. The number lives in set.reps.
+const UNITS = {
+  reps: { label: 'Reps', name: 'Reps', inc: 1, min: 8, max: 12 },
+  sec: { label: 'Secs', name: 'Seconds (holds, e.g. plank)', inc: 5, min: 30, max: 60 },
+  m: { label: 'Metres', name: 'Metres (carries, sled)', inc: 5, min: 20, max: 40 },
+};
+const DEFAULT_UNITS = {
+  plank: 'sec', 'side-plank': 'sec', 'hollow-body-hold': 'sec', 'l-sit': 'sec', 'wall-sit': 'sec', 'dead-hang': 'sec', 'battle-ropes': 'sec',
+  'farmer-s-walk': 'm', 'suitcase-carry': 'm', 'overhead-carry': 'm', 'sled-push': 'm',
+};
+const exUnit = e => (e && UNITS[e.unit] ? e.unit : DEFAULT_UNITS[e && e.id]) || 'reps';
+// 45 → "45 s", 90 → "1:30"; 40 → "40 m"; 10 → "10 reps"
+function fmtAmount(n, unit) {
+  if (unit === 'sec') return n >= 60 ? `${Math.floor(n / 60)}:${pad(n % 60)}` : `${n} s`;
+  if (unit === 'm') return `${n} m`;
+  return `${n} reps`;
+}
+const fmtSet = (s, unit = 'reps') => unit === 'reps'
+  ? (s.kg ? `${fmtKg(s.kg)}×${s.reps}` : `${s.reps} reps`)
+  : (s.kg ? `${fmtKg(s.kg)} kg × ${fmtAmount(s.reps, unit)}` : fmtAmount(s.reps, unit));
+const unitOf = exId => exUnit(exById(exId));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -229,6 +251,7 @@ function bestWeightBefore(exId, beforeDate) {
 
 // Index of the set that beats your previous best weight (or -1)
 function prSetIndex(ex, date) {
+  if (unitOf(ex.exId) === 'sec' && !ex.sets.some(s => s.kg > 0)) return longestHoldIndex(ex, date);
   const prev = bestWeightBefore(ex.exId, date);
   if (prev === null) return -1;
   let idx = -1, max = prev;
@@ -236,22 +259,44 @@ function prSetIndex(ex, date) {
   return idx;
 }
 
+// Bodyweight holds (plank): a record is your longest hold
+function longestHoldIndex(ex, date) {
+  let prev = null;
+  for (const d of sortedDates()) {
+    if (d >= date) break;
+    const w = state.days[d].workout;
+    for (const e of (w ? w.exercises : [])) if (e.exId === ex.exId) for (const s of filledSets(e.sets)) prev = Math.max(prev ?? 0, s.reps);
+  }
+  if (prev === null) return -1;
+  let idx = -1, max = prev;
+  ex.sets.forEach((s, i) => { if (s.reps > max && s.type !== 'warmup') { max = s.reps; idx = i; } });
+  return idx;
+}
+
 // Per-exercise settings used by suggestions and the plate calculator
-const exPrefs = e => ({ repMin: e.repMin ?? 8, repMax: e.repMax ?? 12, step: e.step ?? 2.5, bar: e.bar ?? 20 });
+const exPrefs = e => {
+  const u = UNITS[exUnit(e)];
+  return { repMin: e.repMin ?? u.min, repMax: e.repMax ?? u.max, step: e.step ?? 2.5, bar: e.bar ?? 20 };
+};
 
 // "Double progression": hit the top of the rep range on every set -> add weight, otherwise add a rep
 function suggestion(exId, date) {
   const last = lastSession(exId, date);
   if (!last) return null;
-  const p = exPrefs(exById(exId));
+  const e = exById(exId), p = exPrefs(e), unit = exUnit(e), inc = UNITS[unit].inc;
+  const more = { reps: 'one more rep', sec: `${inc} seconds longer`, m: `${inc} m further` }[unit];
   const top = Math.max(...last.sets.map(s => s.kg || 0));
-  const plusOne = last.sets.map(s => Math.min(p.repMax, s.reps + 1));
-  if (!top) return { kg: null, reps: last.sets.map(s => s.reps + 1), text: 'Aim for one more rep on each set than last time' };
+  const plusOne = last.sets.map(s => Math.min(p.repMax, s.reps + inc));
+  if (!top) {
+    return { kg: null, reps: last.sets.map(s => s.reps + inc),
+      text: unit === 'reps' ? 'Aim for one more rep on each set than last time' : `Aim to go ${more} on each set than last time` };
+  }
   if (last.sets.filter(s => (s.kg || 0) === top).every(s => s.reps >= p.repMax)) {
     const kg = top + p.step;
-    return { kg, reps: last.sets.map(() => p.repMin), up: true, text: `You hit ${p.repMax} reps on every set. Go up to ${fmtKg(kg)} kg × ${p.repMin}` };
+    return { kg, reps: last.sets.map(() => p.repMin), up: true,
+      text: `You hit ${fmtAmount(p.repMax, unit)} on every set. Go up to ${fmtKg(kg)} kg × ${fmtAmount(p.repMin, unit)}` };
   }
-  return { kg: top, reps: plusOne, text: `Stay at ${fmtKg(top)} kg and beat last time by one rep` };
+  return { kg: top, reps: plusOne, text: `Stay at ${fmtKg(top)} kg and ${unit === 'reps' ? 'beat last time by one rep' : `go ${more} than last time`}` };
 }
 
 // The grey hint shown in an empty box (and used when you tick ✓ without typing)
@@ -312,7 +357,10 @@ function makeSets(exId, date) {
 
 function workoutVolume(w) {
   let volume = 0, sets = 0;
-  for (const ex of w.exercises) for (const s of filledSets(ex.sets)) { volume += (s.kg || 0) * s.reps; sets++; }
+  for (const ex of w.exercises) {
+    const byReps = unitOf(ex.exId) === 'reps';
+    for (const s of filledSets(ex.sets)) { if (byReps) volume += (s.kg || 0) * s.reps; sets++; }
+  }
   return { volume, sets };
 }
 
@@ -601,7 +649,7 @@ function renderExercise(ex, ei, date, count, act) {
   const sug = suggestion(ex.exId, date);
   const pr = prSetIndex(ex, date);
   const wi = workingIndexes(ex.sets);
-  const step = prefs.step;
+  const step = prefs.step, unit = exUnit(info), U = UNITS[unit];
   const rows = ex.sets.map((s, si) => {
     const def = s.done ? {} : setDefaults(ex, si, date);
     const at = `data-ei="${ei}" data-si="${si}"`;
@@ -610,7 +658,7 @@ function renderExercise(ex, ei, date, count, act) {
     const row = `<div class="set-row${s.done ? ' done' : ''}${active ? ' active' : ''}">
       <button class="set-no${s.type ? ` type-${s.type}` : ''}" data-action="cycle-set-type" ${at} aria-label="Change set type">${label}</button>
       <input type="number" inputmode="decimal" step="any" min="0" data-field="set-kg" ${at} value="${s.kg ?? ''}" placeholder="${def.kg ? fmtKg(def.kg) : 'kg'}" aria-label="Weight in kg">
-      <input type="number" inputmode="numeric" step="1" min="0" data-field="set-reps" ${at} value="${s.reps ?? ''}" placeholder="${def.reps ?? 'reps'}" aria-label="Reps">
+      <input type="number" inputmode="numeric" step="1" min="0" data-field="set-reps" ${at} value="${s.reps ?? ''}" placeholder="${def.reps ?? U.label.toLowerCase()}" aria-label="${U.label}">
       <button class="check" data-action="toggle-done" ${at} aria-label="Mark set done">✓</button>
       <button class="icon-btn small" data-action="remove-set" ${at} aria-label="Remove set">✕</button>
     </div>`;
@@ -624,11 +672,11 @@ function renderExercise(ex, ei, date, count, act) {
         <button data-action="step" ${at} data-f="kg" data-d="1" aria-label="${fmtKg(step)} kg more">+</button>
       </div>
       <div class="stepper">
-        <button data-action="step" ${at} data-f="reps" data-d="-1" aria-label="One rep less">−</button>
-        <span><strong>${reps}</strong>reps</span>
-        <button data-action="step" ${at} data-f="reps" data-d="1" aria-label="One rep more">+</button>
+        <button data-action="step" ${at} data-f="reps" data-d="-1" aria-label="${U.inc} less">−</button>
+        <span><strong>${reps}</strong>${unit === 'reps' ? 'reps' : unit === 'sec' ? 'secs' : 'metres'}</span>
+        <button data-action="step" ${at} data-f="reps" data-d="1" aria-label="${U.inc} more">+</button>
       </div>
-    </div>`;
+    </div>${unit === 'sec' ? holdButton(ei, si, reps) : ''}`;
   }).join('');
   const canFill = sug && ex.sets.some(s => !s.done && s.type !== 'warmup' && (s.kg == null || s.reps == null));
   return `<div class="exercise">
@@ -637,7 +685,7 @@ function renderExercise(ex, ei, date, count, act) {
         <button class="thumb-btn" data-action="exercise-info" data-id="${esc(ex.exId)}" aria-label="How to do ${esc(info.name)}">${exThumb(info)}</button>
         <div>
           <button class="ex-name" data-action="exercise-info" data-id="${esc(ex.exId)}">${esc(info.name)} <span class="info-i">ⓘ</span></button>
-          <div class="muted small">${last ? `Last time (${shortDate(last.date)}): ${last.sets.map(fmtSet).join(', ')}` : 'First time logging this one'}</div>
+          <div class="muted small">${last ? `Last time (${shortDate(last.date)}): ${last.sets.map(x => fmtSet(x, unit)).join(', ')}` : 'First time logging this one'}</div>
           ${info.note ? `<div class="ex-note">📝 ${esc(info.note)}</div>` : ''}
         </div>
       </div>
@@ -648,15 +696,15 @@ function renderExercise(ex, ei, date, count, act) {
     </div>
     ${sug ? `<div class="suggest${sug.up ? ' up' : ''}">
       <div><strong>${sug.up ? '⬆️' : '💡'} ${esc(sug.text)}</strong>
-        <div class="muted small">Target ${prefs.repMin}–${prefs.repMax} reps ·
+        <div class="muted small">Target ${unit === 'reps' ? `${prefs.repMin}–${prefs.repMax} reps` : `${fmtAmount(prefs.repMin, unit)} – ${fmtAmount(prefs.repMax, unit)}`} ·
           <a href="#" data-action="exercise-settings" data-id="${esc(ex.exId)}">change</a></div></div>
       ${canFill ? `<button class="btn small" data-action="use-suggestion" data-ei="${ei}">Fill</button>` : ''}
     </div>` : ''}
-    <div class="set-row set-head"><span>Set</span><span>kg</span><span>Reps</span><span>Done</span><span></span></div>
+    <div class="set-row set-head"><span>Set</span><span>kg</span><span>${U.label}</span><span>Done</span><span></span></div>
     ${rows}
     <div class="ex-foot">
       <button class="btn ghost small" data-action="add-set" data-ei="${ei}">+ Add set</button>
-      <button class="btn ghost small" data-action="open-plates" data-ei="${ei}" title="Plates & warm-up">🧮 Plates</button>
+      ${unit === 'reps' ? `<button class="btn ghost small" data-action="open-plates" data-ei="${ei}" title="Plates & warm-up">🧮 Plates</button>` : ''}
       ${count > 1 ? `<span class="move">
         <button class="icon-btn small" data-action="move-exercise" data-ei="${ei}" data-dir="-1" ${ei === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
         <button class="icon-btn small" data-action="move-exercise" data-ei="${ei}" data-dir="1" ${ei === count - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
@@ -664,6 +712,38 @@ function renderExercise(ex, ei, date, count, act) {
     </div>
   </div>`;
 }
+
+/* ---------- Hold timer for timed exercises (plank etc.) ---------- */
+
+const HOLD_READY = 5; // seconds to get into position
+let hold = null;      // { ei, si, date, start, target, beeped }
+
+function holdButton(ei, si, target) {
+  if (hold && hold.date === ui.date && hold.ei === ei && hold.si === si) {
+    return `<button class="btn primary hold-btn running" data-action="hold-stop">⏹ Done · <span id="hold-clock">${holdText()}</span></button>`;
+  }
+  return `<button class="btn hold-btn" data-action="hold-start" data-ei="${ei}" data-si="${si}" data-target="${target}">⏱ Start ${target ? `${fmtAmount(target, 'sec')} ` : ''}hold</button>`;
+}
+
+function holdText() {
+  const t = (Date.now() - hold.start) / 1000;
+  if (t < 0) return `Get ready… ${Math.ceil(-t)}`;
+  const n = Math.floor(t);
+  return `${Math.floor(n / 60)}:${pad(n % 60)}${hold.target ? ` / ${fmtAmount(hold.target, 'sec')}` : ''}`;
+}
+
+function tickHold() {
+  if (!hold) return;
+  const el = document.getElementById('hold-clock');
+  if (el) el.textContent = holdText();
+  const t = (Date.now() - hold.start) / 1000;
+  if (!hold.go && t >= 0) { hold.go = true; beep(); if (navigator.vibrate) navigator.vibrate(150); }
+  if (!hold.beeped && hold.target && t >= hold.target) {
+    hold.beeped = true; beep(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    const btn = el && el.closest('.hold-btn'); if (btn) btn.classList.add('reached');
+  }
+}
+setInterval(tickHold, 250);
 
 function activityDetails(a) {
   const t = activityType(a), parts = [];
@@ -878,6 +958,7 @@ function renderExerciseProgress() {
   const ids = [...hist.keys()].sort((a, b) => lastDate(b).localeCompare(lastDate(a)));
   if (!hist.has(ui.progressEx)) ui.progressEx = ids[0];
   const sessions = hist.get(ui.progressEx);
+  const unit = unitOf(ui.progressEx);
   const bodyweight = sessions.every(s => s.sets.every(x => !x.kg));
   const points = sessions.slice(-20).map(s => ({
     label: shortDate(s.date),
@@ -885,24 +966,24 @@ function renderExerciseProgress() {
   }));
   const best = bestSet(sessions);
   let oneRm = 0;
-  for (const s of sessions) for (const x of s.sets) if (x.kg) oneRm = Math.max(oneRm, x.kg * (1 + x.reps / 30));
+  if (unit === 'reps') for (const s of sessions) for (const x of s.sets) if (x.kg) oneRm = Math.max(oneRm, x.kg * (1 + x.reps / 30));
 
   return `<section class="card">
     <h2>🏋️ Exercise progress</h2>
     <select class="full" data-field="progress-ex">
       ${ids.map(id => `<option value="${esc(id)}"${id === ui.progressEx ? ' selected' : ''}>${esc(exById(id).name)}</option>`).join('')}
     </select>
-    <h3>${bodyweight ? 'Most reps in a set' : 'Heaviest set'} each session</h3>
-    ${lineChart(points, bodyweight ? 'reps' : 'kg')}
+    <h3>${bodyweight ? { reps: 'Most reps in a set', sec: 'Longest hold (seconds)', m: 'Furthest set (metres)' }[unit] : 'Heaviest set'} each session</h3>
+    ${lineChart(points, bodyweight ? { reps: 'reps', sec: 's', m: 'm' }[unit] : 'kg')}
     <div class="stats">
-      ${tile(fmtSet(best), 'best set')}
+      ${tile(fmtSet(best, unit), 'best set')}
       ${oneRm ? tile(`${fmtKg(Math.round(oneRm * 2) / 2)} kg`, 'est. 1-rep max') : ''}
       ${tile(sessions.length, 'sessions')}
     </div>
     <h3>Recent sessions</h3>
     <ul class="session-list">
       ${sessions.slice(-5).reverse().map(s => `<li><span>${fmtDate(s.date, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-        <span>${s.sets.map(fmtSet).join(', ')}</span></li>`).join('')}
+        <span>${s.sets.map(x => fmtSet(x, unit)).join(', ')}</span></li>`).join('')}
     </ul>
   </section>`;
 }
@@ -940,13 +1021,13 @@ function renderCardioProgress() {
 function renderBests() {
   const hist = exerciseHistory();
   if (!hist.size) return '';
-  const rows = [...hist].map(([id, sessions]) => ({ name: exById(id).name, best: bestSet(sessions) }))
+  const rows = [...hist].map(([id, sessions]) => ({ name: exById(id).name, best: bestSet(sessions), unit: unitOf(id) }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return `<section class="card">
     <h2>🏆 Personal bests</h2>
     <ul class="session-list">
       ${rows.map(r => `<li><span>${esc(r.name)}</span>
-        <span><strong>${fmtSet(r.best)}</strong> <span class="muted small">${shortDate(r.best.date)}</span></span></li>`).join('')}
+        <span><strong>${fmtSet(r.best, r.unit)}</strong> <span class="muted small">${shortDate(r.best.date)}</span></span></li>`).join('')}
     </ul>
   </section>`;
 }
@@ -1130,7 +1211,7 @@ function openExercisePicker() {
   const w = getDay(ui.date) && getDay(ui.date).workout;
   const inWorkout = new Set(w ? w.exercises.map(e => e.exId) : []);
   const recent = recentExerciseIds(14).filter(id => !inWorkout.has(id)).slice(0, 8);
-  const lastText = id => { const l = lastSession(id, ui.date); return l ? `Last: ${l.sets.slice(0, 3).map(fmtSet).join(', ')}` : exById(id).muscle; };
+  const lastText = id => { const l = lastSession(id, ui.date); return l ? `Last: ${l.sets.slice(0, 3).map(x => fmtSet(x, unitOf(id))).join(', ')}` : exById(id).muscle; };
   openModal(`
     <h2>Add exercise</h2>
     <input type="search" class="search" placeholder="Search all exercises…" data-field="ex-search" autocomplete="off">
@@ -1151,7 +1232,7 @@ function openExercisePicker() {
 // Step 2: the exercises for one muscle group
 function openMuscleList(muscle) {
   const list = state.exercises.filter(e => e.muscle === muscle);
-  const lastText = e => { const l = lastSession(e.id, ui.date); return l ? `last: ${fmtSet(l.sets[0])}` : ''; };
+  const lastText = e => { const l = lastSession(e.id, ui.date); return l ? `last: ${fmtSet(l.sets[0], exUnit(e))}` : ''; };
   openModal(`
     <div class="sheet-head">
       <button class="icon-btn" data-action="add-exercise" aria-label="Back to muscle groups">‹</button>
@@ -1162,6 +1243,7 @@ function openMuscleList(muscle) {
       <form id="exercise-form" class="new-ex-form">
         <input type="hidden" name="muscle" value="${esc(muscle)}">
         <input name="name" class="search" required placeholder="Exercise name" autocomplete="off">
+        <select name="unit" aria-label="Measured in">${Object.entries(UNITS).map(([k, u]) => `<option value="${k}">${k === 'reps' ? 'Reps' : k === 'sec' ? 'Seconds' : 'Metres'}</option>`).join('')}</select>
         <button class="btn primary" type="submit">Add</button>
       </form>
     </details>
@@ -1265,6 +1347,7 @@ function createExercise(form) {
   let ex = state.exercises.find(e => e.name.toLowerCase() === name.toLowerCase());
   if (!ex) {
     ex = { id: `c-${uid()}`, name, muscle: fd.get('muscle'), custom: true };
+    if (UNITS[fd.get('unit')] && fd.get('unit') !== 'reps') ex.unit = fd.get('unit');
     state.exercises.push(ex);
   }
   addExerciseToWorkout(ex.id);
@@ -1292,14 +1375,17 @@ function newWorkout(name, exIds) {
 }
 
 function openExerciseSettings(exId) {
-  const p = exPrefs(exById(exId));
-  openModal(`<h2>⚙️ ${esc(exById(exId).name)}</h2>
+  const e = exById(exId), p = exPrefs(e), unit = exUnit(e);
+  const word = { reps: 'Reps', sec: 'Seconds', m: 'Metres' }[unit];
+  openModal(`<h2>⚙️ ${esc(e.name)}</h2>
     <form id="ex-settings-form" data-id="${esc(exId)}" class="grid-2">
       <label class="field wide"><span>📝 Note: shown every time you do this exercise</span>
-        <textarea name="note" rows="2" placeholder="e.g. Seat height 4, wide grip">${esc(exById(exId).note)}</textarea></label>
-      <p class="muted small wide">Rep range for suggestions: once you reach the top of the range on every set, the app tells you to add weight.</p>
-      ${formField({ key: 'repMin', label: 'Reps from', type: 'number', required: true }, p.repMin)}
-      ${formField({ key: 'repMax', label: 'Reps up to', type: 'number', required: true }, p.repMax)}
+        <textarea name="note" rows="2" placeholder="e.g. Seat height 4, wide grip">${esc(e.note)}</textarea></label>
+      <label class="field wide"><span>Measured in</span>
+        <select name="unit">${Object.entries(UNITS).map(([k, u]) => `<option value="${k}"${k === unit ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
+      <p class="muted small wide">Target range for suggestions: once you reach the top of the range on every set, the app tells you to add weight.</p>
+      ${formField({ key: 'repMin', label: `${word} from`, type: 'number', required: true }, p.repMin)}
+      ${formField({ key: 'repMax', label: `${word} up to`, type: 'number', required: true }, p.repMax)}
       ${formField({ key: 'step', label: 'Add weight in steps of (kg)', type: 'number', required: true, wide: true }, p.step)}
       <div class="btn-row wide"><button class="btn primary" type="submit">Save</button></div>
     </form>`);
@@ -1310,7 +1396,15 @@ function saveExerciseSettings(form) {
   const repMin = Math.round(num(fd.get('repMin'))), repMax = Math.round(num(fd.get('repMax'))), step = num(fd.get('step'));
   if (!(repMin > 0 && repMax >= repMin && step > 0)) { toast('Check the numbers: “from” must be ≤ “up to”'); return; }
   const ex = state.exercises.find(e => e.id === form.dataset.id);
-  if (ex) Object.assign(ex, { repMin, repMax, step, note: String(fd.get('note') || '').trim() });
+  if (ex) {
+    const unit = UNITS[fd.get('unit')] ? fd.get('unit') : exUnit(ex);
+    Object.assign(ex, { repMin, repMax, step, note: String(fd.get('note') || '').trim() });
+    if (unit !== exUnit(ex)) {
+      ex.unit = unit;
+      delete ex.repMin; delete ex.repMax; // the old range doesn't fit the new unit
+      toast(`${ex.name} is now measured in ${{ reps: 'reps', sec: 'seconds', m: 'metres' }[unit]}`);
+    }
+  }
   save(); closeModal(); render();
 }
 
@@ -1363,7 +1457,7 @@ function renderPlateResult(weight) {
 
 function workoutSummary(date) {
   const w = getDay(date).workout;
-  const exercises = [], muscles = [];
+  const exercises = [], muscles = [], totals = { reps: 0, sec: 0, m: 0 };
   let prs = 0;
   for (const ex of w.exercises) {
     const sets = filledSets(ex.sets);
@@ -1373,11 +1467,12 @@ function workoutSummary(date) {
     const pr = prSetIndex(ex, date) >= 0;
     if (pr) prs++;
     if (info.muscle && !muscles.includes(info.muscle)) muscles.push(info.muscle);
-    exercises.push({ name: info.name, sets: sets.length, best, pr });
+    exercises.push({ name: info.name, sets: sets.length, best, pr, unit: exUnit(info) });
+    for (const x of sets) totals[exUnit(info)] += x.reps;
   }
   return {
     name: w.name || 'Workout', date, duration: w.duration, kcal: workoutCalories(w, date),
-    ...workoutVolume(w), prs, exercises, muscles, streak: currentStreak(),
+    ...workoutVolume(w), totals, prs, exercises, muscles, streak: currentStreak(),
   };
 }
 
@@ -1468,14 +1563,19 @@ function drawSummaryCard(s) {
   // Hero: total kg lifted with a gradient and a fun comparison
   y += 110;
   g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = font(700, 30); spacing(4);
-  g.fillText('TOTAL LIFTED', P, y); spacing(0);
+  // No weights lifted (holds, carries, bodyweight)? Show time, distance or reps instead
+  const t = s.totals || { reps: 0, sec: 0, m: 0 };
+  const [heroLabel, big, unitText] = s.volume > 0 ? ['TOTAL LIFTED', fmtNum(s.volume), 'kg']
+    : t.sec > 0 ? ['TOTAL HOLD TIME', t.sec >= 60 ? `${Math.floor(t.sec / 60)}:${pad(t.sec % 60)}` : String(t.sec), t.sec >= 60 ? 'min' : 'sec']
+    : t.m > 0 ? ['TOTAL CARRIED', fmtNum(t.m), 'm']
+    : ['TOTAL REPS', fmtNum(t.reps), 'reps'];
+  g.fillText(heroLabel, P, y); spacing(0);
   y += 190;
-  const big = fmtNum(s.volume);
   g.font = font(900, big.length > 6 ? 170 : 200);
   const bw = g.measureText(big).width;
   g.fillStyle = hot(P, P + bw); g.fillText(big, P, y);
-  g.fillStyle = '#ffffff'; g.font = font(800, 64); g.fillText('kg', P + bw + 20, y);
-  const comparison = liftComparison(s.volume);
+  g.fillStyle = '#ffffff'; g.font = font(800, 64); g.fillText(unitText, P + bw + 20, y);
+  const comparison = s.volume > 0 ? liftComparison(s.volume) : '';
   if (comparison) { y += 66; g.fillStyle = '#ffffff'; g.font = font(600, 38); g.fillText(comparison, P, y); }
 
   // Stat tiles
@@ -1519,7 +1619,7 @@ function drawSummaryCard(s) {
   let rows = Math.max(1, Math.floor((footerTop - y) / rowH));
   if (s.exercises.length > rows) rows = Math.max(1, rows - 1);
   for (const ex of s.exercises.slice(0, rows)) {
-    const right = ex.best.kg ? `${fmtKg(ex.best.kg)} kg × ${ex.best.reps}` : `${ex.best.reps} reps`;
+    const right = ex.unit === 'reps' ? (ex.best.kg ? `${fmtKg(ex.best.kg)} kg × ${ex.best.reps}` : `${ex.best.reps} reps`) : fmtSet(ex.best, ex.unit);
     g.font = font(800, 38);
     const rw = g.measureText(right).width;
     g.textAlign = 'right'; g.fillStyle = ex.pr ? '#ffc94a' : '#ffffff'; g.fillText(right, W - P, y + 50);
@@ -1819,12 +1919,29 @@ const actions = {
   'step'({ ei, si, f, d }) {
     const ex = currentWorkout().exercises[ei], s = ex.sets[si];
     const base = s[f] ?? setDefaults(ex, Number(si), ui.date)[f] ?? 0;
-    const inc = f === 'kg' ? exPrefs(exById(ex.exId)).step : 1;
+    const inc = f === 'kg' ? exPrefs(exById(ex.exId)).step : UNITS[unitOf(ex.exId)].inc;
     s[f] = Math.max(0, Math.round((base + Number(d) * inc) * 100) / 100);
     ui.activeEi = Number(ei);
     save(); render();
   },
   'undo'() { undo(); },
+  'hold-start'({ ei, si, target }) {
+    stopTimer();
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) { /* no sound */ }
+    hold = { ei: Number(ei), si: Number(si), date: ui.date, start: Date.now() + HOLD_READY * 1000, target: Number(target) || 0 };
+    ui.activeEi = Number(ei);
+    render();
+  },
+  'hold-stop'() {
+    if (!hold) return;
+    const { ei, si, date, start } = hold;
+    const secs = Math.floor((Date.now() - start) / 1000);
+    hold = null;
+    if (date !== ui.date || secs <= 0) { render(); toast('Hold cancelled'); return; }
+    const s = currentWorkout().exercises[ei].sets[si];
+    s.reps = secs;
+    actions['toggle-done']({ ei: String(ei), si: String(si) });
+  },
   'toggle-done'({ ei, si }) {
     const w = currentWorkout(), ex = w.exercises[ei], s = ex.sets[si];
     ei = Number(ei);
@@ -1833,7 +1950,7 @@ const actions = {
     const def = setDefaults(ex, Number(si), ui.date);
     if (s.kg == null) s.kg = def.kg;
     if (s.reps == null) s.reps = def.reps;
-    if (!(s.reps > 0)) { toast('Enter your reps first'); return; }
+    if (!(s.reps > 0)) { toast({ reps: 'Enter your reps first', sec: 'Enter the seconds first (or use ⏱ Start hold)', m: 'Enter the metres first' }[unitOf(ex.exId)]); return; }
     s.done = true;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // close the keyboard
     ui.activeEi = ei;

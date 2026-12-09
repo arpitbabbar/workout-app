@@ -117,12 +117,13 @@ const Analytics = (() => {
       pre: a => { const w = currentWorkout(); return !!(w && w.exercises[a.ei].sets[a.si].done); },
       post: (a, wasDone) => {
         const w = currentWorkout(), ex = w && w.exercises[a.ei], s = ex && ex.sets[a.si];
-        return !wasDone && s && s.done ? ['set_done', { exercise: ex.exId, kg: s.kg, reps: s.reps, set_type: s.type || 'normal' }] : null;
+        return !wasDone && s && s.done ? ['set_done', { exercise: ex.exId, kg: s.kg, reps: s.reps, set_type: s.type || 'normal', unit: exUnit(exById(ex.exId)) }] : null;
       },
     },
     'use-suggestion': () => ['suggestion_used'],
     'step': a => ['stepper_used', { field: a.f }],
     'undo': () => ['undo_used'],
+    'hold-start': () => ['hold_timer_started'],
     'timer-skip': () => ['rest_skipped'],
     'quick-kg': () => ['quick_weight_used'],
     'add-warmups': () => ['warmups_added'],

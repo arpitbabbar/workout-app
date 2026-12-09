@@ -5,7 +5,7 @@
    and the "What's new" note after updates.
    ===================================================================== */
 
-const APP_VERSION = 3;
+const APP_VERSION = 4;
 const WHATS_NEW = {
   2: [
     ['☁️', 'Sign in to keep your workouts safe and on all your devices'],
@@ -21,6 +21,11 @@ const WHATS_NEW = {
     ['🔆', 'The screen stays on during a workout (switch it off in Settings)'],
     ['⏱', 'Bigger rest timer with −15 / +30'],
     ['↩️', 'Deleted something by mistake? Tap Undo'],
+  ],
+  4: [
+    ['⏱', 'Timed exercises: plank, wall sit and dead hang in seconds, with a built-in hold timer'],
+    ['🧳', "Carries in metres: farmer's walk, suitcase carry, sled push"],
+    ['⚙️', 'Any exercise can be switched to seconds or metres in its ⚙️ settings'],
   ],
 };
 // Short list for existing users going through setup for the first time

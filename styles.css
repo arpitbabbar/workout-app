@@ -512,3 +512,8 @@ body.onboarding #app { padding-bottom: calc(32px + env(safe-area-inset-bottom));
 }
 .timer:not(.hidden) ~ .snackbar { bottom: calc(146px + env(safe-area-inset-bottom)); }
 body.onboarding .snackbar { display: none; }
+
+/* Timed exercises: hold timer */
+.hold-btn { width: 100%; min-height: 50px; margin: -4px 0 12px; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.hold-btn.running.reached { background: var(--green); border-color: var(--green); color: #fff; }
+.new-ex-form select { min-width: 0; padding: 0 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; }
