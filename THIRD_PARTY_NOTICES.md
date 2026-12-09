@@ -28,3 +28,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.```
+
+## supabase-js
+vendor/supabase.js is supabase-js (https://github.com/supabase/supabase-js), MIT License, Copyright (c) 2020 Supabase.
+
+## posthog-js
+vendor/posthog.js is posthog-js 1.454.2 (https://github.com/PostHog/posthog-js), Apache License 2.0 and MIT License,
+Copyright 2020 Posthog / Hiberly, Inc. and Copyright 2015 Mixpanel, Inc. Full text: https://github.com/PostHog/posthog-js/blob/main/LICENSE

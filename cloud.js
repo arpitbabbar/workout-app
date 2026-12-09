@@ -25,6 +25,7 @@ const Cloud = (() => {
   let user = null;
   let status = 'idle';          // idle | syncing | offline | error
   let errorMsg = '';
+  let reportedError = '';
   let running = false, again = false, debounce = null, retry = null, pendingRender = false;
   let loginEmail = '';
   let meta = loadMeta();
@@ -173,6 +174,7 @@ const Cloud = (() => {
       saveMeta();
       errorMsg = (e && e.message) || String(e);
       setStatus(!navigator.onLine || /fetch|network|load failed/i.test(errorMsg) ? 'offline' : 'error');
+      if (status === 'error' && errorMsg !== reportedError) { reportedError = errorMsg; track('sync_failed', { message: errorMsg.slice(0, 200) }); }
       retry = setTimeout(sync, 30000);
     } finally {
       running = false;
@@ -225,8 +227,11 @@ const Cloud = (() => {
     const was = user && user.id;
     user = u;
     if (u && meta.userId !== u.id) { meta = blankMeta(u.id); saveMeta(); }
+    if ((u && u.id) !== was && typeof Analytics !== 'undefined') {
+      if (u) Analytics.identify(u); else if (was) Analytics.reset();
+    }
     if ((u && u.id) !== was) {
-      if (ui.tab === 'more') refresh();
+      refresh();
       if (u) sync();
     }
   }
@@ -327,6 +332,7 @@ const Cloud = (() => {
       closeModal();
       toast('✅ Signed in. Syncing your data…');
       setUser(data.user);
+      track('signed_in', { during_setup: !state.settings.setupDone, had_local_data: Object.keys(state.days).length > 0 });
     }
   });
 
@@ -336,7 +342,9 @@ const Cloud = (() => {
     const waiting = Object.keys(meta.dirty).length;
     if (waiting && !confirm(`${waiting} change${waiting > 1 ? 's' : ''} haven't synced yet (are you offline?). Sign out anyway? They'll stay on this device.`)) return;
     const wipe = confirm('Also remove your workouts from THIS device when signing out?\n\nOK = remove them here (they stay safe in your account)\nCancel = keep them here');
+    track('signed_out', { wiped_device: wipe });
     await db.auth.signOut({ scope: 'local' });
+    if (typeof Analytics !== 'undefined') Analytics.reset();
     meta = blankMeta(); saveMeta();
     user = null;
     if (wipe) {
@@ -352,14 +360,66 @@ const Cloud = (() => {
     if (!confirm(`Delete your account (${user.email}) and everything saved in it? This cannot be undone.\n\nThe data on this device stays until you erase it below.`)) return;
     const { error } = await db.rpc('delete_my_account');
     if (error) { alert(`Couldn't delete the account: ${friendlyError(error)}`); return; }
+    track('account_deleted');
     await db.auth.signOut({ scope: 'local' });
+    if (typeof Analytics !== 'undefined') Analytics.reset();
     meta = blankMeta(); saveMeta();
     user = null;
     render();
     toast('Account deleted');
   }
 
+  /* ---------- Feedback (saved in the database, read in Supabase → Table Editor → feedback) ---------- */
+
+  const MOODS = [['love', '😍'], ['good', '🙂'], ['meh', '😐'], ['bad', '😕']];
+
+  function feedbackCard() {
+    return `<section class="card"><h2>💬 Feedback</h2>
+      <p class="muted small">Something you love, something annoying, or something missing? Tell us. We read everything.</p>
+      <div class="btn-row"><button class="btn primary" data-action="feedback-open">Send feedback</button></div></section>`;
+  }
+
+  function feedbackSheet() {
+    openModal(`<h2>💬 Send feedback</h2>
+      <form id="feedback-form">
+        <p class="muted small">How do you feel about the app so far?</p>
+        <div class="chips mood">${MOODS.map(([v, e]) => `<label class="chip"><input type="radio" name="mood" value="${v}" hidden>${e}</label>`).join('')}</div>
+        <label class="field"><span>Your message</span>
+          <textarea name="message" rows="5" required maxlength="4000" placeholder="What should we add, fix or change?"></textarea></label>
+        <p class="form-error" id="feedback-error"></p>
+        <div class="btn-row"><button class="btn primary" type="submit">Send</button></div>
+      </form>`);
+  }
+
+  document.addEventListener('change', e => {
+    if (e.target.name === 'mood') e.target.closest('.mood').querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.contains(e.target)));
+  });
+
+  document.addEventListener('submit', async e => {
+    if (e.target.id !== 'feedback-form') return;
+    const f = e.target, btn = f.querySelector('button[type=submit]');
+    if (!db) { document.getElementById('feedback-error').textContent = 'Sending needs internet. Please try again when you are online.'; return; }
+    btn.disabled = true; btn.textContent = 'Sending…';
+    const { error } = await db.from('feedback').insert({
+      user_id: user ? user.id : null,
+      name: state.settings.name || null,
+      mood: (f.mood && f.mood.value) || null,
+      message: f.message.value.trim(),
+      app_version: String(typeof APP_VERSION !== 'undefined' ? APP_VERSION : ''),
+      device: navigator.userAgent.slice(0, 300),
+    });
+    if (error) {
+      btn.disabled = false; btn.textContent = 'Send';
+      document.getElementById('feedback-error').textContent = friendlyError(error);
+      return;
+    }
+    closeModal();
+    toast('🙏 Thanks! Feedback sent');
+    track('feedback_sent', { mood: (f.mood && f.mood.value) || null });
+  });
+
   Object.assign(actions, {
+    'feedback-open'() { feedbackSheet(); },
     'login-start'() { loginEmailSheet(); },
     'sync-now'() { markDirty(); sync(); },
     'sign-out'() { signOut(); },
@@ -367,8 +427,11 @@ const Cloud = (() => {
   });
 
   return {
-    init, changed, renderCard, sync,
+    init, changed, renderCard, feedbackCard, sync,
     get signedIn() { return !!user; },
+    get email() { return user ? user.email : ''; },
+    get userId() { return user ? user.id : null; },
+    get available() { return !!db; },
     // For tests
     _meta: () => meta, _records: records,
   };

@@ -149,6 +149,11 @@ function loadState() {
   }
 }
 
+// Usage stats (analytics.js); does nothing if it isn't loaded
+function track(event, props) {
+  if (typeof Analytics !== 'undefined') Analytics.track(event, props);
+}
+
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
   catch (e) { toast('⚠️ Could not save your data'); }
@@ -188,9 +193,11 @@ function fmtElapsed(ms) {
 const activityType = a => ACTIVITY_TYPES[a.type] || ACTIVITY_TYPES.other;
 const activityName = a => (a.type === 'other' && a.label) ? a.label : activityType(a).name;
 
+// An active day = a workout, any activity / sport, or 7,500+ steps (used for streaks, goals and leaderboards)
+const ACTIVE_STEPS = 7500;
 function isActiveDay(date) {
   const d = getDay(date);
-  return !!d && ((d.workout && d.workout.exercises.length > 0) || d.activities.length > 0);
+  return !!d && ((d.workout && d.workout.exercises.length > 0) || d.activities.length > 0 || d.steps >= ACTIVE_STEPS);
 }
 
 /* --------------------------- Calculations --------------------------- */
@@ -413,6 +420,9 @@ const app = document.getElementById('app');
 const tile = (value, label) => `<div class="stat"><strong>${value}</strong><span>${label}</span></div>`;
 
 function render() {
+  const setup = typeof Welcome !== 'undefined' && Welcome.active();
+  document.body.classList.toggle('onboarding', setup);
+  if (setup) { app.innerHTML = Welcome.render(); return; }
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === ui.tab));
   const views = { today: renderToday, history: renderHistory, progress: renderProgress, more: renderSettings };
   app.innerHTML = views[ui.tab]();
@@ -435,6 +445,7 @@ function renderToday() {
       </div>
       <button class="icon-btn" data-action="next-day" aria-label="Next day">›</button>
     </header>
+    ${renderGoal(date)}
     ${renderSummary(date)}
     ${renderWorkout(date, day)}
     ${renderActivities(day)}
@@ -455,6 +466,32 @@ function renderSummary(date) {
 function updateSummary() {
   const el = document.getElementById('day-summary');
   if (el) el.outerHTML = renderSummary(ui.date);
+  const goal = document.getElementById('goal');
+  if (goal) goal.outerHTML = renderGoal(ui.date);
+}
+
+// Weekly goal: "3 of 4 active days this week" with a ring and Mon–Sun dots
+function renderGoal(date) {
+  const goal = state.settings.weeklyGoal;
+  if (!goal) return '';
+  const today = todayStr(), start = weekStart(date), thisWeek = start === weekStart(today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const done = days.filter(isActiveDay).length, left = goal - done;
+  const C = 2 * Math.PI * 24, pct = Math.min(1, done / goal);
+  const msg = left <= 0 ? '🎉 Goal reached. Nice work!'
+    : thisWeek ? `${left} more active day${left > 1 ? 's' : ''} to hit your goal` : `${done} of ${goal} active days`;
+  return `<section class="card goal" id="goal">
+    <svg class="ring" viewBox="0 0 60 60" aria-hidden="true">
+      <circle cx="30" cy="30" r="24" class="ring-bg"/>
+      <circle cx="30" cy="30" r="24" class="ring-fg${left <= 0 ? ' full' : ''}" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 30 30)"/>
+      <text x="30" y="35" text-anchor="middle">${done}/${goal}</text>
+    </svg>
+    <div class="goal-body">
+      <strong>${thisWeek ? 'This week' : `Week of ${shortDate(start)}`}</strong>
+      <div class="muted small">${msg}</div>
+      <div class="week-dots">${days.map((d, i) => `<span class="wd${isActiveDay(d) ? ' on' : ''}${d === today ? ' today' : ''}">${'MTWTFSS'[i]}</span>`).join('')}</div>
+    </div>
+  </section>`;
 }
 
 function renderWorkout(date, day) {
@@ -466,6 +503,7 @@ function renderWorkout(date, day) {
       <div class="btn-row">
         <button class="btn primary" data-action="start-workout">Start workout</button>
         ${state.templates.length ? `<button class="btn" data-action="choose-template">Start a routine</button>` : ''}
+        ${pastWorkouts(date).length ? `<button class="btn" data-action="choose-repeat">🔁 Repeat a workout</button>` : ''}
       </div>
     </section>`;
   }
@@ -475,7 +513,7 @@ function renderWorkout(date, day) {
       <input class="title-input" data-field="workout-name" value="${esc(w.name)}" placeholder="Workout name (e.g. Push day)">
     </div>
     ${renderWorkoutStatus(w, date)}
-    ${w.exercises.map((ex, ei) => renderExercise(ex, ei, date)).join('')}
+    ${w.exercises.map((ex, ei) => renderExercise(ex, ei, date, w.exercises.length)).join('')}
     <button class="btn${w.exercises.length ? '' : ' primary'}" data-action="add-exercise">+ Add exercise</button>
     <div class="grid-2">
       <label class="field"><span>Duration (min)</span>
@@ -488,6 +526,7 @@ function renderWorkout(date, day) {
         ? `<button class="btn primary" data-action="show-summary">📤 Share summary</button>`
         : `<button class="btn primary" data-action="finish-workout">✅ Finish workout</button>`) : ''}
       ${w.exercises.length ? `<button class="btn" data-action="save-template">Save as routine</button>` : ''}
+      ${w.exercises.length && date !== todayStr() ? `<button class="btn" data-action="repeat-today" data-date="${date}">🔁 Do this again today</button>` : ''}
       <button class="btn danger-ghost" data-action="delete-workout">Delete workout</button>
     </div>
   </section>`;
@@ -508,7 +547,7 @@ function renderWorkoutStatus(w, date) {
   return fire ? `<div class="workout-status">${fire.slice(3)}</div>` : '';
 }
 
-function renderExercise(ex, ei, date) {
+function renderExercise(ex, ei, date, count) {
   const info = exById(ex.exId);
   const prefs = exPrefs(info);
   const last = lastSession(ex.exId, date);
@@ -553,7 +592,11 @@ function renderExercise(ex, ei, date) {
     ${rows}
     <div class="ex-foot">
       <button class="btn ghost small" data-action="add-set" data-ei="${ei}">+ Add set</button>
-      <button class="btn ghost small" data-action="open-plates" data-ei="${ei}">🧮 Plates & warm-up</button>
+      <button class="btn ghost small" data-action="open-plates" data-ei="${ei}" title="Plates & warm-up">🧮 Plates</button>
+      ${count > 1 ? `<span class="move">
+        <button class="icon-btn small" data-action="move-exercise" data-ei="${ei}" data-dir="-1" ${ei === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+        <button class="icon-btn small" data-action="move-exercise" data-ei="${ei}" data-dir="1" ${ei === count - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+      </span>` : ''}
     </div>
   </div>`;
 }
@@ -619,10 +662,10 @@ function renderHistory() {
   let cells = '<span></span>'.repeat(offset), activeDays = 0, workouts = 0;
   for (let i = 1; i <= daysInMonth; i++) {
     const ds = `${y}-${pad(m)}-${pad(i)}`, d = getDay(ds);
-    const hasW = !!(d && d.workout && d.workout.exercises.length), hasA = !!(d && d.activities.length);
-    if (hasW || hasA) activeDays++;
+    const hasW = !!(d && d.workout && d.workout.exercises.length), hasA = !!(d && d.activities.length), active = isActiveDay(ds);
+    if (active) activeDays++;
     if (hasW) workouts++;
-    cells += `<button class="cal-day${ds === today ? ' today' : ''}${hasW || hasA ? ' active' : ''}" data-action="open-day" data-date="${ds}">
+    cells += `<button class="cal-day${ds === today ? ' today' : ''}${active ? ' active' : ''}" data-action="open-day" data-date="${ds}">
       <span>${i}</span><span class="dots">${hasW ? '<i class="dot dot-w"></i>' : ''}${hasA ? '<i class="dot dot-a"></i>' : ''}</span></button>`;
   }
   const monthShort = first.toLocaleDateString(undefined, { month: 'short' });
@@ -855,12 +898,16 @@ function renderSettings() {
     <section class="card">
       <h2>⚙️ Preferences</h2>
       <div class="grid-2">
+        <label class="field"><span>Your name</span>
+          <input type="text" maxlength="30" autocomplete="given-name" data-field="setting-name" value="${esc(state.settings.name || '')}" placeholder="e.g. Arpit"></label>
+        <label class="field"><span>Weekly goal (active days)</span>
+          <input type="number" inputmode="numeric" min="1" max="7" data-field="setting-goal" value="${state.settings.weeklyGoal || ''}" placeholder="e.g. 4"></label>
         <label class="field"><span>Your body weight (kg)</span>
           <input type="number" inputmode="decimal" step="any" min="1" data-field="setting-bw" value="${state.settings.bodyWeight}"></label>
         <label class="field"><span>Rest timer (seconds)</span>
           <input type="number" inputmode="numeric" min="5" data-field="setting-rest" value="${state.settings.restSeconds}"></label>
       </div>
-      <p class="muted small">Body weight is used to estimate calories. The rest timer starts when you tick a set as done.</p>
+      <p class="muted small">An active day is a workout, any sport or activity, or ${fmtNum(ACTIVE_STEPS)}+ steps. Body weight is used to estimate calories. The rest timer starts when you tick a set as done.</p>
     </section>
 
     <section class="card">
@@ -891,6 +938,9 @@ function renderSettings() {
       </div>
     </section>
 
+    ${cloud ? Cloud.feedbackCard() : ''}
+    ${typeof Analytics !== 'undefined' ? Analytics.settingsCard() : ''}
+
     <section class="card">
       <h2>ℹ️ How estimates work</h2>
       <p class="muted small"><strong>Steps:</strong> websites can't read your phone's step counter, so type the day's total from your phone's Health / Fit app. If you leave it blank, steps are estimated from walks (~1,300/km), runs (~1,000/km) and hikes (~1,400/km).</p>
@@ -909,7 +959,8 @@ function renderSettings() {
         <button class="btn danger" data-action="reset">Erase all data</button>
         ${signedIn ? '<button class="btn danger-ghost" data-action="delete-account">Delete my account</button>' : ''}
       </div>
-    </section>`;
+    </section>
+    <p class="muted small center">Workout Tracker · version ${typeof APP_VERSION !== 'undefined' ? APP_VERSION : 1}</p>`;
 }
 
 /* ------------------------------ Modals ------------------------------ */
@@ -1157,6 +1208,10 @@ function addExerciseToWorkout(exId) {
   save(); closeModal(); render();
   const cards = app.querySelectorAll('.exercise');
   if (cards.length) cards[cards.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function pastWorkouts(exceptDate) {
+  return sortedDates().reverse().filter(d => d !== exceptDate && state.days[d].workout && state.days[d].workout.exercises.length);
 }
 
 function newWorkout(name, exIds) {
@@ -1599,6 +1654,47 @@ const actions = {
     save(); render();
     toast('📋 Routine saved');
   },
+  'choose-repeat'() {
+    openModal(`<h2>🔁 Repeat a workout</h2>
+      <p class="muted small">Starts the same exercises. Your last weights show as hints.</p>
+      <div class="list">${pastWorkouts(ui.date).slice(0, 15).map(date => {
+        const w = getDay(date).workout;
+        return `<button class="activity" data-action="repeat-workout" data-date="${date}">
+          <span class="act-icon">💪</span>
+          <span class="act-body"><span class="act-name">${esc(w.name || 'Workout')} <span class="muted small">· ${shortDate(date)}</span></span>
+            <span class="muted small">${esc(w.exercises.map(e => exById(e.exId).name).join(', '))}</span></span>
+        </button>`;
+      }).join('')}</div>`);
+  },
+  'repeat-workout'({ date }) {
+    const w = getDay(date).workout;
+    newWorkout(w.name, w.exercises.map(e => e.exId));
+    closeModal(); render();
+    toast(`🔁 ${w.name || 'Workout'} started`);
+  },
+  'repeat-today'({ date }) {
+    const w = getDay(date).workout, today = todayStr();
+    const exIds = w.exercises.map(e => e.exId);
+    const cur = getDay(today) && getDay(today).workout;
+    ui.date = today;
+    if (cur) {
+      if (!confirm("You already have a workout today. Add these exercises to it?")) { ui.date = date; return; }
+      cur.exercises.push(...exIds.map(exId => ({ exId, sets: makeSets(exId, today) })));
+      save();
+    } else {
+      newWorkout(w.name, exIds);
+    }
+    render(); window.scrollTo(0, 0);
+    toast(`🔁 ${w.name || 'Workout'} added to today`);
+  },
+  'move-exercise'({ ei, dir }) {
+    const list = currentWorkout().exercises, i = Number(ei), j = i + Number(dir);
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    save(); render();
+    const card = app.querySelectorAll('.exercise')[j];
+    if (card) card.scrollIntoView({ block: 'center' });
+  },
   'delete-workout'() {
     if (!confirm('Delete this whole workout?')) return;
     getDay(ui.date).workout = null;
@@ -1776,6 +1872,12 @@ document.addEventListener('input', e => {
     case 'day-steps': ensureDay(ui.date).steps = num(t.value); pruneDay(ui.date); break;
     case 'setting-bw': if (num(t.value) > 0) state.settings.bodyWeight = num(t.value); break;
     case 'setting-rest': if (num(t.value) > 0) state.settings.restSeconds = num(t.value); break;
+    case 'setting-name': state.settings.name = t.value.trim(); break;
+    case 'setting-goal': {
+      const g = Math.round(num(t.value));
+      if (g >= 1 && g <= 7) state.settings.weeklyGoal = g;
+      break;
+    }
     case 'ex-search': filterExercises(t.value); return;
     case 'plate-weight': document.getElementById('plate-result').innerHTML = renderPlateResult(num(t.value)); return;
     default: return;
@@ -1846,7 +1948,11 @@ document.addEventListener('keydown', e => {
 
 /* ------------------------------ Start ------------------------------ */
 
-render();
+// Wait until every script has loaded (setup screen, sync) before drawing
+document.addEventListener('DOMContentLoaded', () => {
+  render();
+  if (typeof Welcome !== 'undefined') Welcome.checkWhatsNew();
+});
 
 // Tick the live workout clock
 setInterval(() => {

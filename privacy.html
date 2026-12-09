@@ -20,30 +20,46 @@
   <main class="policy">
     <p><a href="./">← Back to the app</a></p>
     <h1>Privacy policy</h1>
-    <p class="muted small">Last updated: 4 December 2026</p>
+    <p class="muted small">Last updated: 9 December 2026</p>
 
     <section class="card">
       <h2>The short version</h2>
       <ul>
         <li>Your workouts belong to you. Only you can see them.</li>
         <li>We store them only so you can sign in and have them on all your devices.</li>
-        <li>No ads, no selling data, no tracking.</li>
+        <li>No ads, and we never sell your data.</li>
+        <li>We collect basic usage stats and crash reports to improve the app. You can switch this off in Settings.</li>
         <li>You can delete your account and all its data any time in Settings.</li>
       </ul>
     </section>
 
     <section class="card">
       <h2>Without an account</h2>
-      <p>If you don't sign in, everything stays in your browser on your device. Nothing is sent to us.</p>
+      <p>If you don't sign in, your workouts stay in your browser on your device. Only the usage stats described below are sent, unless you switch them off.</p>
     </section>
 
     <section class="card">
       <h2>What we store when you sign in</h2>
       <ul>
         <li><strong>Your email address</strong>, to send you sign-in codes and identify your account.</li>
-        <li><strong>What you type into the app</strong>: workouts, sets, reps and weights, activities, steps, notes, routines, custom exercises, and settings such as your body weight and rest timer.</li>
+        <li><strong>What you type into the app</strong>: your name, workouts, sets, reps and weights, activities, steps, notes, routines, custom exercises, and settings such as your body weight, weekly goal and rest timer.</li>
+        <li><strong>Feedback you send</strong> with the "Send feedback" button, together with your name, the app version and your device type, so we can understand and fix things.</li>
       </ul>
       <p>We use this only to run the app: signing you in, and backing up and syncing your data between your devices.</p>
+    </section>
+
+    <section class="card" id="analytics">
+      <h2>Usage stats and crash reports</h2>
+      <p>To see which features people use and to fix problems, the app sends short usage events to PostHog, for example:</p>
+      <ul>
+        <li>which screens you open, and when you start or finish a workout, tick a set, log an activity or steps</li>
+        <li>numbers such as the exercise, weight, reps, sets and minutes, and your weekly goal</li>
+        <li>whether you completed setup, signed in, or installed the app</li>
+        <li>error messages if something crashes, and your device and browser type</li>
+      </ul>
+      <p>When you're signed in, these are linked to your account ID and your name. We <strong>never</strong> send your email address,
+        notes, or the names of your workouts and routines. We don't record your screen.</p>
+      <p><strong>Settings → Usage stats</strong> switches this off at any time.</p>
     </section>
 
     <section class="card">
@@ -51,7 +67,7 @@
       <ul>
         <li><strong>Only you.</strong> Database rules make sure each account can read and change only its own data.</li>
         <li>If we add teams or leaderboards later, they will be optional. Teammates would see only totals, such as active days, never your full workouts, and we'll ask you first.</li>
-        <li>We don't sell or share your data with anyone, and we don't use it for advertising.</li>
+        <li>We don't sell your data, and we don't use it for advertising. We share it only with the services below, which run the app for us.</li>
       </ul>
     </section>
 
@@ -59,6 +75,7 @@
       <h2>Services we use</h2>
       <ul>
         <li><a href="https://supabase.com/privacy" target="_blank" rel="noopener">Supabase</a> stores your account and synced data, and sends the sign-in emails.</li>
+        <li><a href="https://posthog.com/privacy" target="_blank" rel="noopener">PostHog</a> (servers in the United States) receives the usage stats and crash reports described above.</li>
         <li><a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub Pages</a> hosts the app's website, and may keep standard server logs such as IP addresses for security.</li>
       </ul>
     </section>
@@ -68,6 +85,7 @@
       <ul>
         <li>We keep your data while you have an account.</li>
         <li><strong>Settings → Delete my account</strong> deletes your account and all of its data from our database straight away.</li>
+        <li>Usage stats are kept only as long as they help us improve the app. Deleting your account doesn't remove past usage stats automatically: contact us (below) and we'll delete them.</li>
         <li>Data saved on your device stays until you use <strong>Settings → Erase all data</strong> or clear your browser data.</li>
       </ul>
     </section>
