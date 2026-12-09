@@ -4,7 +4,7 @@
    Theme: auto, or forced with <html data-theme="dark|light">. Accent: <html data-accent="...">.
    ===================================================================== */
 :root {
-  /* Accent (default "volt"): fill, text on the fill, and the readable "ink" version for each theme */
+  /* Accent (default lime): fill, text on the fill, and the readable "ink" version for each theme */
   --accent: #c6f432;
   --accent-text: #0b0b0c;
   --ink-dark: #c6f432;

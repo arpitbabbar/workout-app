@@ -492,7 +492,7 @@ const app = document.getElementById('app');
 const tile = (value, label) => `<div class="stat"><strong>${value}</strong><span>${label}</span></div>`;
 
 // Theme (auto / dark / light) and accent colour, chosen in Settings → Look
-const ACCENTS = [['volt', '#c6f432', 'Volt', '#0b0b0c'], ['orange', '#ff7a1a', 'Orange', '#160800'], ['blue', '#3d8bff', 'Blue', '#fff'],
+const ACCENTS = [['volt', '#c6f432', 'Lime', '#0b0b0c'], ['orange', '#ff7a1a', 'Orange', '#160800'], ['blue', '#3d8bff', 'Blue', '#fff'],
   ['pink', '#ff4f8b', 'Pink', '#fff'], ['purple', '#9b6bff', 'Purple', '#fff']];
 function applyLook() {
   const r = document.documentElement, s = state.settings;
