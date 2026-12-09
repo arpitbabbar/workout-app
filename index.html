@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Workout Tracker</title>
   <meta name="description" content="Track your workouts, sports and activities.">
-  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f2f2f5" media="(prefers-color-scheme: light)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,6 +15,14 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Apply the chosen theme and accent colour before the page draws (no flash)
+    try {
+      const s = (JSON.parse(localStorage.getItem('workout-tracker-v1')) || {}).settings || {};
+      if (s.theme === 'dark' || s.theme === 'light') document.documentElement.dataset.theme = s.theme;
+      if (s.accent && s.accent !== 'volt') document.documentElement.dataset.accent = s.accent;
+    } catch (e) {}
+  </script>
 </head>
 <body>
   <main id="app"></main>
@@ -34,19 +42,21 @@
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop" data-action="modal-close"></div>
     <div class="modal-sheet">
-      <button class="icon-btn small modal-x" data-action="modal-close" aria-label="Close">✕</button>
+      <button class="icon-btn small modal-x" data-action="modal-close" aria-label="Close"><span data-icon="x"></span></button>
       <div id="modal-body"></div>
     </div>
   </div>
 
   <nav class="tabbar">
-    <button data-action="nav" data-tab="today"><span class="ic">📅</span>Log</button>
-    <button data-action="nav" data-tab="history"><span class="ic">🗓️</span>History</button>
-    <button data-action="nav" data-tab="progress"><span class="ic">📈</span>Progress</button>
-    <button data-action="nav" data-tab="teams"><span class="ic">👥</span>Teams</button>
-    <button data-action="nav" data-tab="more"><span class="ic">⚙️</span>Settings</button>
+    <button data-action="nav" data-tab="today"><span class="ic" data-icon="dumbbell"></span>Log</button>
+    <button data-action="nav" data-tab="history"><span class="ic" data-icon="calendar-days"></span>History</button>
+    <button data-action="nav" data-tab="progress"><span class="ic" data-icon="trending-up"></span>Progress</button>
+    <button data-action="nav" data-tab="teams"><span class="ic" data-icon="users"></span>Teams</button>
+    <button data-action="nav" data-tab="more"><span class="ic" data-icon="settings"></span>Settings</button>
   </nav>
 
+  <script src="icons.js"></script>
+  <script>document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });</script>
   <script src="exercise-data.js"></script>
   <script src="vendor/supabase.js"></script>
   <script src="app.js"></script>

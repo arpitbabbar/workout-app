@@ -81,7 +81,7 @@ const Analytics = (() => {
   }
 
   function settingsCard() {
-    return `<section class="card"><h2>📊 Usage stats</h2>
+    return `<section class="card"><h2>Usage stats</h2>
       <label class="check-row"><input type="checkbox" id="analytics-toggle"${off() ? '' : ' checked'}>
         <span>Share usage stats and crash reports</span></label>
       <p class="muted small">Helps us see which features get used and fix problems. We never see your notes, and your email is never sent.
@@ -182,7 +182,7 @@ const Analytics = (() => {
       if (!t.checked) track('analytics_turned_off');
       setEnabled(t.checked);
       if (t.checked) track('analytics_turned_on');
-      toast(t.checked ? 'Usage stats on. Thank you 🙏' : 'Usage stats off');
+      toast(t.checked ? 'Usage stats on. Thank you' : 'Usage stats off');
     }
     if (t.dataset.field === 'day-steps' && num(t.value) > 0) track('steps_logged', { steps: num(t.value), today: ui.date === todayStr() });
     if (t.dataset.field === 'setting-goal' || t.dataset.field === 'setting-name') {

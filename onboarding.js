@@ -5,42 +5,47 @@
    and the "What's new" note after updates.
    ===================================================================== */
 
-const APP_VERSION = 5;
+const APP_VERSION = 6;
+// [icon name from icons.js, text]
 const WHATS_NEW = {
   2: [
-    ['☁️', 'Sign in to keep your workouts safe and on all your devices'],
-    ['🎯', 'Weekly goal ring on the Log tab'],
-    ['🔁', 'Repeat a past workout in one tap'],
-    ['↕️', 'Reorder exercises in a workout'],
-    ['💬', 'Send feedback from Settings'],
+    ['cloud', 'Sign in to keep your workouts safe and on all your devices'],
+    ['target', 'Weekly goal ring on the Log tab'],
+    ['repeat', 'Repeat a past workout in one tap'],
+    ['arrow-up', 'Reorder exercises in a workout'],
+    ['message-circle', 'Send feedback from Settings'],
   ],
   3: [
-    ['➕', 'Big − / + buttons for weight and reps: no keyboard needed'],
-    ['✅', 'One tap on ✓ logs the grey numbers, then it jumps to your next set'],
-    ['🔆', 'The screen stays on during a workout (switch it off in Settings)'],
-    ['⏱', 'Bigger rest timer with −15 / +30'],
-    ['↩️', 'Deleted something by mistake? Tap Undo'],
+    ['plus', 'Big − / + buttons for weight and reps: no keyboard needed'],
+    ['circle-check', 'One tap on ✓ logs the grey numbers, then it jumps to your next set'],
+    ['smartphone', 'The screen stays on during a workout (switch it off in Settings)'],
+    ['timer', 'Bigger rest timer with −15 / +30'],
+    ['undo-2', 'Deleted something by mistake? Tap Undo'],
   ],
   4: [
-    ['⏱', 'Timed exercises: plank, wall sit and dead hang in seconds, with a built-in hold timer'],
-    ['🧳', "Carries in metres: farmer's walk, suitcase carry, sled push"],
-    ['⚙️', 'Any exercise can be switched to seconds or metres in its ⚙️ settings'],
+    ['timer', 'Timed exercises: plank, wall sit and dead hang in seconds, with a built-in hold timer'],
+    ['dumbbell', "Carries in metres: farmer's walk, suitcase carry, sled push"],
+    ['sliders-horizontal', 'Any exercise can be switched to seconds or metres in its settings'],
   ],
   5: [
-    ['👥', 'Teams: make a team, share the invite link on WhatsApp, and see who is active on the most days each week'],
-    ['👑', "Last week's winner gets a crown"],
-    ['👏', 'Cheer friends on the days they work out'],
-    ['🌍', 'Optional Everyone board: see how you rank against everyone using the app'],
+    ['users', 'Teams: make a team, share the invite link on WhatsApp, and see who is active on the most days each week'],
+    ['crown', "Last week's winner gets a crown"],
+    ['hand-heart', 'Cheer friends on the days they work out'],
+    ['globe', 'Optional Everyone board: see how you rank against everyone using the app'],
+  ],
+  6: [
+    ['sparkles', 'A fresh new look: cleaner screens, proper icons and far fewer emojis'],
+    ['settings', 'Make it yours: pick dark, light or auto, and your accent colour in Settings → Look'],
   ],
 };
 // Short list for existing users going through setup for the first time
 const WELCOME_BACK = [
-  ['☁️', 'Sign in to keep your workouts safe and on all your devices'],
-  ['🎯', 'Weekly goal ring on the Log tab'],
-  ['➕', 'Big − / + buttons and one-tap sets: faster logging at the gym'],
-  ['🔁', 'Repeat a past workout, reorder exercises, undo mistakes'],
-  ['💬', 'Send feedback from Settings'],
-  ['👥', 'Teams: a weekly leaderboard with friends, plus cheers 👏'],
+  ['cloud', 'Sign in to keep your workouts safe and on all your devices'],
+  ['target', 'Weekly goal ring on the Log tab'],
+  ['plus', 'Big − / + buttons and one-tap sets: faster logging at the gym'],
+  ['repeat', 'Repeat a past workout, reorder exercises, undo mistakes'],
+  ['message-circle', 'Send feedback from Settings'],
+  ['users', 'Teams: a weekly leaderboard with friends, plus cheers'],
 ];
 // Everything new since the version someone last saw
 const newSince = seen => Object.keys(WHATS_NEW).map(Number).filter(v => v > seen && v <= APP_VERSION)
@@ -89,7 +94,7 @@ const Welcome = (() => {
     track('onboarding_completed', { weekly_goal: state.settings.weeklyGoal || null, signed_in: signedIn(), installed: installed(), existing_user: hasData() });
     ui.tab = 'today'; ui.date = todayStr();
     render(); window.scrollTo(0, 0);
-    toast(`You're all set${state.settings.name ? `, ${state.settings.name}` : ''} 💪`);
+    toast(`You're all set${state.settings.name ? `, ${state.settings.name}` : ''}`);
   }
 
   function frame(body, { showBack = true } = {}) {
@@ -112,9 +117,9 @@ const Welcome = (() => {
         <p class="muted">Log your training in seconds and watch yourself get stronger.</p>
       </div>
       <ul class="welcome-list">
-        <li><span>💪</span>Weights, sports, runs and steps</li>
-        <li><span>📈</span>Progress charts, PRs and a muscle heat map</li>
-        <li><span>👥</span>Soon: train with friends and compete weekly</li>
+        <li><span>${icon('dumbbell')}</span>Weights, sports, runs and steps</li>
+        <li><span>${icon('trending-up')}</span>Progress charts, PRs and a muscle heat map</li>
+        <li><span>${icon('users')}</span>Train with friends and compete weekly</li>
       </ul>
       <div class="welcome-actions">
         <button class="btn primary" data-action="ob-next">Get started</button>
@@ -123,10 +128,10 @@ const Welcome = (() => {
 
     new: () => frame(`
       <div class="welcome-hero">
-        <h1>👋 What's new</h1>
+        <h1>What's new</h1>
         <p class="muted">A few new things, and 30 seconds of setup to get the most out of them.</p>
       </div>
-      <ul class="welcome-list">${WELCOME_BACK.map(([icon, text]) => `<li><span>${icon}</span>${esc(text)}</li>`).join('')}</ul>
+      <ul class="welcome-list">${WELCOME_BACK.map(([ic, text]) => `<li><span>${icon(ic)}</span>${esc(text)}</li>`).join('')}</ul>
       <div class="welcome-actions"><button class="btn primary" data-action="ob-next">Let's go</button></div>`),
 
     you: () => frame(`
@@ -149,17 +154,17 @@ const Welcome = (() => {
           <p class="muted">How many days a week do you want to be active?</p>
         </div>
         <div class="goal-pick">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button class="chip${n === g ? ' active' : ''}" data-action="ob-goal" data-n="${n}">${n}</button>`).join('')}</div>
-        <p class="muted small center">${g} day${g > 1 ? 's' : ''} a week${g >= 6 ? '. Ambitious, love it 🔥' : g <= 2 ? '. A great start' : ''}</p>
+        <p class="muted small center">${g} day${g > 1 ? 's' : ''} a week${g >= 6 ? '. Ambitious, love it' : g <= 2 ? '. A great start' : ''}</p>
         <p class="muted small center">An active day is a workout, any sport or activity, or ${fmtNum(ACTIVE_STEPS)}+ steps.</p>
         <div class="welcome-actions"><button class="btn primary" data-action="ob-next">Continue</button></div>`);
     },
 
     account: () => frame(`
       <div class="welcome-hero">
-        <h1>☁️ Save your progress</h1>
+        <h1>${icon('cloud')}Save your progress</h1>
         <p class="muted">Sign in so your workouts are backed up and on all your devices. You'll need it to join friends' teams too.</p>
       </div>
-      ${signedIn() ? `<p class="center">✅ Signed in as <strong>${esc(Cloud.email)}</strong></p>
+      ${signedIn() ? `<p class="center">${icon('circle-check', 'ink')} Signed in as <strong>${esc(Cloud.email)}</strong></p>
         <div class="welcome-actions"><button class="btn primary" data-action="ob-next">Continue</button></div>`
       : cloudReady() ? `<div class="welcome-actions">
           <button class="btn primary" data-action="login-start">Sign in with email</button>
@@ -173,7 +178,7 @@ const Welcome = (() => {
       const p = platform();
       const how = {
         ios: `<ol class="steps">
-            <li>Tap the <strong>Share</strong> button <span class="kbd">⬆︎</span> (bottom of Safari, or top right in Chrome)</li>
+            <li>Tap the <strong>Share</strong> button <span class="kbd">${icon('share')}</span> (bottom of Safari, or top right in Chrome)</li>
             <li>Scroll down and tap <strong>Add to Home Screen</strong></li>
             <li>Tap <strong>Add</strong>. Then open the app from your home screen</li>
           </ol>`,
@@ -189,7 +194,7 @@ const Welcome = (() => {
       }[p];
       return frame(`
         <div class="welcome-hero">
-          <h1>📲 Add it to your home screen</h1>
+          <h1>Add it to your home screen</h1>
           <p class="muted">It opens full-screen like a normal app and works without internet.</p>
         </div>
         ${installPrompt ? `<div class="welcome-actions"><button class="btn primary" data-action="ob-install">Install app</button></div>` : how}
@@ -231,8 +236,8 @@ const Welcome = (() => {
     save();
     if (!items.length) return;
     track('whats_new_shown', { version: APP_VERSION });
-    openModal(`<h2>✨ What's new</h2>
-      <ul class="welcome-list">${items.map(([icon, text]) => `<li><span>${icon}</span>${esc(text)}</li>`).join('')}</ul>
+    openModal(`<h2>What's new</h2>
+      <ul class="welcome-list">${items.map(([ic, text]) => `<li><span>${icon(ic)}</span>${esc(text)}</li>`).join('')}</ul>
       <div class="btn-row"><button class="btn primary" data-action="modal-close">Got it</button></div>`);
   }
 

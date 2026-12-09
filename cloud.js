@@ -215,11 +215,12 @@ const Cloud = (() => {
 
   function statusText() {
     const waiting = Object.keys(meta.dirty).length;
-    if (status === 'syncing') return '🔄 Syncing…';
-    if (status === 'offline') return `📴 Offline${waiting ? `: ${waiting} change${waiting > 1 ? 's' : ''} will sync when you're back online` : ''}`;
-    if (status === 'error') return `⚠️ Couldn't sync (${esc(errorMsg)}). Trying again soon.`;
-    if (waiting) return `⏳ ${waiting} change${waiting > 1 ? 's' : ''} waiting to sync`;
-    return meta.lastSync ? `✅ Synced · ${ago(meta.lastSync)}` : '⏳ Not synced yet';
+    const line = (ic, text, cls = '') => `<span class="sync-line"><span class="${cls}">${icon(ic)}</span><span>${text}</span></span>`;
+    if (status === 'syncing') return line('refresh-cw', 'Syncing…');
+    if (status === 'offline') return line('wifi-off', `Offline${waiting ? `: ${waiting} change${waiting > 1 ? 's' : ''} will sync when you're back online` : ''}`);
+    if (status === 'error') return line('triangle-alert', `Couldn't sync (${esc(errorMsg)}). Trying again soon.`, 'bad');
+    if (waiting) return line('clock', `${waiting} change${waiting > 1 ? 's' : ''} waiting to sync`);
+    return meta.lastSync ? line('circle-check', `Synced · ${ago(meta.lastSync)}`, 'ok') : line('clock', 'Not synced yet');
   }
 
   /* ---------- Signing in and out ---------- */
@@ -258,17 +259,17 @@ const Cloud = (() => {
 
   function renderCard() {
     if (!db) {
-      return `<section class="card"><h2>☁️ Account & sync</h2>
+      return `<section class="card"><h2>Account & sync</h2>
         <p class="muted small">Signing in needs an internet connection. Open the app while online to sign in.</p></section>`;
     }
     if (!user) {
-      return `<section class="card"><h2>☁️ Account & sync</h2>
+      return `<section class="card"><h2>Account & sync</h2>
         <p class="muted small">Sign in to keep your workouts safe in the cloud and have them on all your devices: phone, laptop, or a new phone. The app keeps working offline.</p>
         <div class="btn-row"><button class="btn primary" data-action="login-start">Sign in with email</button></div></section>`;
     }
-    return `<section class="card"><h2>☁️ Account & sync</h2>
+    return `<section class="card"><h2>Account & sync</h2>
       <p class="small">Signed in as <strong>${esc(user.email)}</strong></p>
-      <p class="muted small" id="sync-status">${statusText()}</p>
+      <div class="muted small" id="sync-status">${statusText()}</div>
       <div class="btn-row">
         <button class="btn" data-action="sync-now">Sync now</button>
         <button class="btn ghost" data-action="sign-out">Sign out</button>
@@ -276,7 +277,7 @@ const Cloud = (() => {
   }
 
   function loginEmailSheet(error = '') {
-    openModal(`<h2>☁️ Sign in</h2>
+    openModal(`<h2>Sign in</h2>
       <p class="muted small">We'll email you a code. No password needed. New here? This creates your account.</p>
       <form id="login-email-form">
         <label class="field"><span>Email</span>
@@ -288,7 +289,7 @@ const Cloud = (() => {
   }
 
   function loginCodeSheet() {
-    openModal(`<h2>📬 Check your email</h2>
+    openModal(`<h2>Check your email</h2>
       <p class="muted small">Type the code we sent to <strong>${esc(loginEmail)}</strong>. It can take a minute; check spam too.</p>
       <form id="login-code-form">
         <label class="field"><span>Code</span>
@@ -331,7 +332,7 @@ const Cloud = (() => {
       const { data, error } = await db.auth.verifyOtp({ email: loginEmail, token: form.code.value.trim(), type: 'email' });
       if (error) { btn.disabled = false; btn.textContent = 'Sign in'; showError(friendlyError(error)); return; }
       closeModal();
-      toast('✅ Signed in. Syncing your data…');
+      toast('Signed in. Syncing your data…');
       setUser(data.user);
       track('signed_in', { during_setup: !state.settings.setupDone, had_local_data: Object.keys(state.days).length > 0 });
     }
@@ -377,13 +378,13 @@ const Cloud = (() => {
   const MOODS = [['love', '😍'], ['good', '🙂'], ['meh', '😐'], ['bad', '😕']];
 
   function feedbackCard() {
-    return `<section class="card"><h2>💬 Feedback</h2>
+    return `<section class="card"><h2>Feedback</h2>
       <p class="muted small">Something you love, something annoying, or something missing? Tell us. We read everything.</p>
       <div class="btn-row"><button class="btn primary" data-action="feedback-open">Send feedback</button></div></section>`;
   }
 
   function feedbackSheet() {
-    openModal(`<h2>💬 Send feedback</h2>
+    openModal(`<h2>Send feedback</h2>
       <form id="feedback-form">
         <p class="muted small">How do you feel about the app so far?</p>
         <div class="chips mood">${MOODS.map(([v, e]) => `<label class="chip"><input type="radio" name="mood" value="${v}" hidden>${e}</label>`).join('')}</div>
@@ -417,7 +418,7 @@ const Cloud = (() => {
       return;
     }
     closeModal();
-    toast('🙏 Thanks! Feedback sent');
+    toast('Thanks! Feedback sent');
     track('feedback_sent', { mood: (f.mood && f.mood.value) || null });
   });
 

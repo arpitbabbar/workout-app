@@ -42,9 +42,6 @@ const DEFAULT_EXERCISES = {
     'Suitcase Carry', 'Overhead Carry'],
 };
 const MUSCLES = Object.keys(DEFAULT_EXERCISES);
-const MUSCLE_ICONS = {
-  Chest: '🏋️', Back: '🧗', Shoulders: '🤸', Biceps: '💪', Triceps: '🦾', Forearms: '✊', Legs: '🦵', Core: '🎯', 'Full body': '🔥',
-};
 
 // Extra fields an activity can have (on top of duration + intensity + notes)
 const FIELD_DEFS = {
@@ -178,7 +175,7 @@ function track(event, props) {
 
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
-  catch (e) { toast('⚠️ Could not save your data'); }
+  catch (e) { toast('Could not save your data'); }
   if (typeof Cloud !== 'undefined') Cloud.changed();
 }
 
@@ -494,7 +491,34 @@ function barChart(points, maxY) {
 const app = document.getElementById('app');
 const tile = (value, label) => `<div class="stat"><strong>${value}</strong><span>${label}</span></div>`;
 
+// Theme (auto / dark / light) and accent colour, chosen in Settings → Look
+const ACCENTS = [['volt', '#c6f432', 'Volt', '#0b0b0c'], ['orange', '#ff7a1a', 'Orange', '#160800'], ['blue', '#3d8bff', 'Blue', '#fff'],
+  ['pink', '#ff4f8b', 'Pink', '#fff'], ['purple', '#9b6bff', 'Purple', '#fff']];
+function applyLook() {
+  const r = document.documentElement, s = state.settings;
+  const forced = s.theme === 'dark' || s.theme === 'light';
+  if (forced) r.dataset.theme = s.theme; else delete r.dataset.theme;
+  if (s.accent && s.accent !== 'volt' && ACCENTS.some(a => a[0] === s.accent)) r.dataset.accent = s.accent; else delete r.dataset.accent;
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+    m.setAttribute('content', forced ? (s.theme === 'dark' ? '#0b0b0c' : '#f2f2f5') : (m.media.includes('dark') ? '#0b0b0c' : '#f2f2f5'));
+  });
+}
+
+function renderLook() {
+  const theme = state.settings.theme || 'auto', accent = state.settings.accent || 'volt';
+  return `<section class="card">
+      <h2>Look</h2>
+      <div class="set-label">Theme</div>
+      <div class="seg">${[['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']].map(([k, l]) =>
+        `<button class="${theme === k ? 'active' : ''}" data-action="set-theme" data-theme="${k}">${l}</button>`).join('')}</div>
+      <div class="set-label">Accent colour</div>
+      <div class="swatches">${ACCENTS.map(([k, c, n, t]) =>
+        `<button class="swatch${accent === k ? ' active' : ''}" style="background:${c};color:${t}" data-action="set-accent" data-accent="${k}" aria-label="${n}" title="${n}">${icon('check')}</button>`).join('')}</div>
+    </section>`;
+}
+
 function render() {
+  applyLook();
   const setup = typeof Welcome !== 'undefined' && Welcome.active();
   document.body.classList.toggle('onboarding', setup);
   if (setup) { app.innerHTML = Welcome.render(); return; }
@@ -534,16 +558,16 @@ function renderToday() {
   else if (date === addDays(today, -1)) title = 'Yesterday';
   return `
     <header class="date-bar">
-      <button class="icon-btn" data-action="prev-day" aria-label="Previous day">‹</button>
+      <button class="icon-btn" data-action="prev-day" aria-label="Previous day">${icon('chevron-left')}</button>
       <div class="date-center">
         <h1>${title}</h1>
         <div class="muted small">${fmtDate(date, { day: 'numeric', month: 'long', year: 'numeric' })}${
           date !== today ? ` · <a href="#" data-action="go-today">Back to today</a>` : ''}</div>
       </div>
-      <button class="icon-btn" data-action="next-day" aria-label="Next day">›</button>
+      <button class="icon-btn" data-action="next-day" aria-label="Next day">${icon('chevron-right')}</button>
     </header>
-    ${renderGoal(date)}
-    ${renderSummary(date)}
+    ${(() => { const top = renderGoal(date) + renderSummary(date);
+      return `<section class="card today-card"${/class="goal"|class="day-stats" id="day-summary">/.test(top) ? '' : ' hidden'}>${top}</section>`; })()}
     ${renderWorkout(date, day)}
     ${renderActivities(day)}
     ${renderSteps(date, day)}`;
@@ -551,13 +575,15 @@ function renderToday() {
 
 function renderSummary(date) {
   const s = dayStats(date);
-  return `<section class="stats" id="day-summary">
-    ${tile(fmtNum(s.volume), 'kg lifted')}
-    ${tile(s.sets, 'sets')}
-    ${tile(s.minutes, 'active min')}
-    ${tile(fmtNum(s.calories), 'kcal (est.)')}
-    ${tile(fmtNum(s.steps), s.stepsEst ? 'steps (est.)' : 'steps')}
-  </section>`;
+  const cell = (v, l) => `<div><strong>${v}</strong><span>${l}</span></div>`;
+  const empty = !s.volume && !s.sets && !s.minutes && !s.steps;
+  return `<div class="day-stats" id="day-summary"${empty ? ' hidden' : ''}>
+    ${cell(fmtNum(s.volume), 'kg lifted')}
+    ${cell(s.sets, 'sets')}
+    ${cell(s.minutes, 'active min')}
+    ${cell(fmtNum(s.calories), 'kcal')}
+    ${cell(fmtNum(s.steps), s.stepsEst ? 'steps (est.)' : 'steps')}
+  </div>`;
 }
 
 function updateSummary() {
@@ -565,6 +591,8 @@ function updateSummary() {
   if (el) el.outerHTML = renderSummary(ui.date);
   const goal = document.getElementById('goal');
   if (goal) goal.outerHTML = renderGoal(ui.date);
+  const card = document.querySelector('.today-card');
+  if (card) card.hidden = !card.querySelector('.goal, .day-stats:not([hidden])');
 }
 
 // Weekly goal: "3 of 4 active days this week" with a ring and Mon–Sun dots
@@ -575,9 +603,9 @@ function renderGoal(date) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const done = days.filter(isActiveDay).length, left = goal - done;
   const C = 2 * Math.PI * 24, pct = Math.min(1, done / goal);
-  const msg = left <= 0 ? '🎉 Goal reached. Nice work!'
+  const msg = left <= 0 ? 'Goal reached. Nice work!'
     : thisWeek ? `${left} more active day${left > 1 ? 's' : ''} to hit your goal` : `${done} of ${goal} active days`;
-  return `<section class="card goal" id="goal">
+  return `<div class="goal" id="goal">
     <svg class="ring" viewBox="0 0 60 60" aria-hidden="true">
       <circle cx="30" cy="30" r="24" class="ring-bg"/>
       <circle cx="30" cy="30" r="24" class="ring-fg${left <= 0 ? ' full' : ''}" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 30 30)"/>
@@ -588,30 +616,33 @@ function renderGoal(date) {
       <div class="muted small">${msg}</div>
       <div class="week-dots">${days.map((d, i) => `<span class="wd${isActiveDay(d) ? ' on' : ''}${d === today ? ' today' : ''}">${'MTWTFSS'[i]}</span>`).join('')}</div>
     </div>
-  </section>`;
+  </div>`;
 }
 
 function renderWorkout(date, day) {
   const w = day && day.workout;
   if (!w) {
     return `<section class="card">
-      <h2>💪 Weight training</h2>
-      <p class="muted">No workout logged ${date === todayStr() ? 'yet today' : 'on this day'}.</p>
-      <div class="btn-row">
-        <button class="btn primary" data-action="start-workout">Start workout</button>
-        ${state.templates.length ? `<button class="btn" data-action="choose-template">Start a routine</button>` : ''}
-        ${pastWorkouts(date).length ? `<button class="btn" data-action="choose-repeat">🔁 Repeat a workout</button>` : ''}
+      <div class="workout-empty">
+        <span class="big-ic">${icon('dumbbell')}</span>
+        <div><h2>Weight training</h2>
+          <p class="muted small">No workout logged ${date === todayStr() ? 'yet today' : 'on this day'}.</p></div>
+      </div>
+      <div class="btn-row stack">
+        <button class="btn primary" data-action="start-workout">${icon('play')}Start workout</button>
+        ${state.templates.length ? `<button class="btn" data-action="choose-template">${icon('clipboard-list')}Start a routine</button>` : ''}
+        ${pastWorkouts(date).length ? `<button class="btn" data-action="choose-repeat">${icon('repeat')}Repeat a workout</button>` : ''}
       </div>
     </section>`;
   }
   return `<section class="card">
     <div class="workout-head">
-      <span class="emoji">💪</span>
+      <span class="emoji">${icon('dumbbell')}</span>
       <input class="title-input" data-field="workout-name" value="${esc(w.name)}" placeholder="Workout name (e.g. Push day)">
     </div>
     ${renderWorkoutStatus(w, date)}
     ${(() => { const act = activeSet(w); return w.exercises.map((ex, ei) => renderExercise(ex, ei, date, w.exercises.length, act)).join(''); })()}
-    <button class="btn${w.exercises.length ? '' : ' primary'}" data-action="add-exercise">+ Add exercise</button>
+    <button class="btn${w.exercises.length ? '' : ' primary'}" data-action="add-exercise">${icon('plus')}Add exercise</button>
     <div class="grid-2">
       <label class="field"><span>Duration (min)</span>
         <input type="number" inputmode="numeric" min="0" data-field="workout-duration" value="${w.duration ?? ''}" placeholder="e.g. 60"></label>
@@ -620,10 +651,10 @@ function renderWorkout(date, day) {
       <textarea rows="2" data-field="workout-notes" placeholder="How did it feel?">${esc(w.notes)}</textarea></label>
     <div class="btn-row">
       ${w.exercises.length ? (w.finishedAt
-        ? `<button class="btn primary" data-action="show-summary">📤 Share summary</button>`
-        : `<button class="btn primary" data-action="finish-workout">✅ Finish workout</button>`) : ''}
+        ? `<button class="btn primary" data-action="show-summary">${icon('share')}Share summary</button>`
+        : `<button class="btn primary" data-action="finish-workout">${icon('circle-check')}Finish workout</button>`) : ''}
       ${w.exercises.length ? `<button class="btn" data-action="save-template">Save as routine</button>` : ''}
-      ${w.exercises.length && date !== todayStr() ? `<button class="btn" data-action="repeat-today" data-date="${date}">🔁 Do this again today</button>` : ''}
+      ${w.exercises.length && date !== todayStr() ? `<button class="btn" data-action="repeat-today" data-date="${date}">${icon('repeat')}Do this again today</button>` : ''}
       <button class="btn danger-ghost" data-action="delete-workout">Delete workout</button>
     </div>
   </section>`;
@@ -632,14 +663,14 @@ function renderWorkout(date, day) {
 function renderWorkoutStatus(w, date) {
   const m = workoutMinutes(w, date);
   const kcal = workoutCalories(w, date);
-  const fire = m.min ? ` · 🔥 <span${m.live ? ' id="workout-kcal"' : ''}>~${kcal}</span> kcal${m.est ? ` <span class="muted small">(est. from ${workoutVolume(w).sets} sets)</span>` : ''}` : '';
+  const fire = m.min ? ` · ${icon('flame')}<span${m.live ? ' id="workout-kcal"' : ''}>~${kcal}</span> kcal${m.est ? ` <span class="muted small">(est. from ${workoutVolume(w).sets} sets)</span>` : ''}` : '';
   if (w.finishedAt) {
-    return `<div class="workout-status">✅ Finished${w.duration ? ` · ${w.duration} min` : ''}${fire} ·
+    return `<div class="workout-status">${icon('circle-check')}Finished${w.duration ? ` · ${w.duration} min` : ''}${fire} ·
       <a href="#" data-action="resume-workout">resume</a></div>`;
   }
   // Live clock only for a workout started today (and not left running for hours)
   if (isLive(w, date)) {
-    return `<div class="workout-status">⏱ <span id="workout-clock" data-start="${w.startedAt}">${fmtElapsed(Date.now() - w.startedAt)}</span>${fire}</div>`;
+    return `<div class="workout-status">${icon('timer')}<span id="workout-clock" data-start="${w.startedAt}">${fmtElapsed(Date.now() - w.startedAt)}</span>${fire}</div>`;
   }
   return fire ? `<div class="workout-status">${fire.slice(3)}</div>` : '';
 }
@@ -655,28 +686,28 @@ function renderExercise(ex, ei, date, count, act) {
   const rows = ex.sets.map((s, si) => {
     const def = s.done ? {} : setDefaults(ex, si, date);
     const at = `data-ei="${ei}" data-si="${si}"`;
-    const label = si === pr ? '🏆' : s.type ? SET_TYPE_INFO[s.type][0] : wi[si] + 1;
+    const label = si === pr ? icon('trophy') : s.type ? SET_TYPE_INFO[s.type][0] : wi[si] + 1;
     const active = act && act.ei === ei && act.si === si;
     const row = `<div class="set-row${s.done ? ' done' : ''}${active ? ' active' : ''}">
       <button class="set-no${s.type ? ` type-${s.type}` : ''}" data-action="cycle-set-type" ${at} aria-label="Change set type">${label}</button>
       <input type="number" inputmode="decimal" step="any" min="0" data-field="set-kg" ${at} value="${s.kg ?? ''}" placeholder="${def.kg ? fmtKg(def.kg) : 'kg'}" aria-label="Weight in kg">
       <input type="number" inputmode="numeric" step="1" min="0" data-field="set-reps" ${at} value="${s.reps ?? ''}" placeholder="${def.reps ?? U.label.toLowerCase()}" aria-label="${U.label}">
-      <button class="check" data-action="toggle-done" ${at} aria-label="Mark set done">✓</button>
-      <button class="icon-btn small" data-action="remove-set" ${at} aria-label="Remove set">✕</button>
+      <button class="check" data-action="toggle-done" ${at} aria-label="Mark set done">${icon('check')}</button>
+      <button class="icon-btn small" data-action="remove-set" ${at} aria-label="Remove set">${icon('x')}</button>
     </div>`;
     if (!active) return row;
     // Big − / + buttons for the set you're on, so you rarely need the keyboard
     const kg = s.kg ?? def.kg ?? 0, reps = s.reps ?? def.reps ?? 0;
     return row + `<div class="stepper-row">
       <div class="stepper">
-        <button data-action="step" ${at} data-f="kg" data-d="-1" aria-label="${fmtKg(step)} kg less">−</button>
+        <button data-action="step" ${at} data-f="kg" data-d="-1" aria-label="${fmtKg(step)} kg less">${icon('minus')}</button>
         <span><strong>${fmtKg(kg)}</strong>kg</span>
-        <button data-action="step" ${at} data-f="kg" data-d="1" aria-label="${fmtKg(step)} kg more">+</button>
+        <button data-action="step" ${at} data-f="kg" data-d="1" aria-label="${fmtKg(step)} kg more">${icon('plus')}</button>
       </div>
       <div class="stepper">
-        <button data-action="step" ${at} data-f="reps" data-d="-1" aria-label="${U.inc} less">−</button>
+        <button data-action="step" ${at} data-f="reps" data-d="-1" aria-label="${U.inc} less">${icon('minus')}</button>
         <span><strong>${reps}</strong>${unit === 'reps' ? 'reps' : unit === 'sec' ? 'secs' : 'metres'}</span>
-        <button data-action="step" ${at} data-f="reps" data-d="1" aria-label="${U.inc} more">+</button>
+        <button data-action="step" ${at} data-f="reps" data-d="1" aria-label="${U.inc} more">${icon('plus')}</button>
       </div>
     </div>${unit === 'sec' ? holdButton(ei, si, reps) : ''}`;
   }).join('');
@@ -686,18 +717,18 @@ function renderExercise(ex, ei, date, count, act) {
       <div class="ex-main">
         <button class="thumb-btn" data-action="exercise-info" data-id="${esc(ex.exId)}" aria-label="How to do ${esc(info.name)}">${exThumb(info)}</button>
         <div>
-          <button class="ex-name" data-action="exercise-info" data-id="${esc(ex.exId)}">${esc(info.name)} <span class="info-i">ⓘ</span></button>
+          <button class="ex-name" data-action="exercise-info" data-id="${esc(ex.exId)}">${esc(info.name)} <span class="info-i">${icon('info')}</span></button>
           <div class="muted small">${last ? `Last time (${shortDate(last.date)}): ${last.sets.map(x => fmtSet(x, unit)).join(', ')}` : 'First time logging this one'}</div>
-          ${info.note ? `<div class="ex-note">📝 ${esc(info.note)}</div>` : ''}
+          ${info.note ? `<div class="ex-note">${icon('sticky-note')}${esc(info.note)}</div>` : ''}
         </div>
       </div>
       <div class="ex-tools">
-        <button class="icon-btn small" data-action="exercise-settings" data-id="${esc(ex.exId)}" aria-label="Exercise settings">⚙️</button>
-        <button class="icon-btn small" data-action="remove-exercise" data-ei="${ei}" aria-label="Remove exercise">🗑</button>
+        <button class="icon-btn small" data-action="exercise-settings" data-id="${esc(ex.exId)}" aria-label="Exercise settings">${icon('sliders-horizontal')}</button>
+        <button class="icon-btn small" data-action="remove-exercise" data-ei="${ei}" aria-label="Remove exercise">${icon('trash-2')}</button>
       </div>
     </div>
     ${sug ? `<div class="suggest${sug.up ? ' up' : ''}">
-      <div><strong>${sug.up ? '⬆️' : '💡'} ${esc(sug.text)}</strong>
+      <div><strong>${icon(sug.up ? 'trending-up' : 'lightbulb')}<span>${esc(sug.text)}</span></strong>
         <div class="muted small">Target ${unit === 'reps' ? `${prefs.repMin}–${prefs.repMax} reps` : `${fmtAmount(prefs.repMin, unit)} – ${fmtAmount(prefs.repMax, unit)}`} ·
           <a href="#" data-action="exercise-settings" data-id="${esc(ex.exId)}">change</a></div></div>
       ${canFill ? `<button class="btn small" data-action="use-suggestion" data-ei="${ei}">Fill</button>` : ''}
@@ -705,11 +736,11 @@ function renderExercise(ex, ei, date, count, act) {
     <div class="set-row set-head"><span>Set</span><span>kg</span><span>${U.label}</span><span>Done</span><span></span></div>
     ${rows}
     <div class="ex-foot">
-      <button class="btn ghost small" data-action="add-set" data-ei="${ei}">+ Add set</button>
-      ${unit === 'reps' ? `<button class="btn ghost small" data-action="open-plates" data-ei="${ei}" title="Plates & warm-up">🧮 Plates</button>` : ''}
+      <button class="btn ghost small" data-action="add-set" data-ei="${ei}">${icon('plus')}Add set</button>
+      ${unit === 'reps' ? `<button class="btn ghost small" data-action="open-plates" data-ei="${ei}" title="Plates & warm-up">${icon('calculator')}Plates</button>` : ''}
       ${count > 1 ? `<span class="move">
-        <button class="icon-btn small" data-action="move-exercise" data-ei="${ei}" data-dir="-1" ${ei === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
-        <button class="icon-btn small" data-action="move-exercise" data-ei="${ei}" data-dir="1" ${ei === count - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+        <button class="icon-btn small" data-action="move-exercise" data-ei="${ei}" data-dir="-1" ${ei === 0 ? 'disabled' : ''} aria-label="Move up">${icon('arrow-up')}</button>
+        <button class="icon-btn small" data-action="move-exercise" data-ei="${ei}" data-dir="1" ${ei === count - 1 ? 'disabled' : ''} aria-label="Move down">${icon('arrow-down')}</button>
       </span>` : ''}
     </div>
   </div>`;
@@ -722,9 +753,9 @@ let hold = null;      // { ei, si, date, start, target, beeped }
 
 function holdButton(ei, si, target) {
   if (hold && hold.date === ui.date && hold.ei === ei && hold.si === si) {
-    return `<button class="btn primary hold-btn running" data-action="hold-stop">⏹ Done · <span id="hold-clock">${holdText()}</span></button>`;
+    return `<button class="btn primary hold-btn running" data-action="hold-stop">${icon('square')}Done · <span id="hold-clock">${holdText()}</span></button>`;
   }
-  return `<button class="btn hold-btn" data-action="hold-start" data-ei="${ei}" data-si="${si}" data-target="${target}">⏱ Start ${target ? `${fmtAmount(target, 'sec')} ` : ''}hold</button>`;
+  return `<button class="btn hold-btn" data-action="hold-start" data-ei="${ei}" data-si="${si}" data-target="${target}">${icon('timer')}Start ${target ? `${fmtAmount(target, 'sec')} ` : ''}hold</button>`;
 }
 
 function holdText() {
@@ -772,7 +803,7 @@ function activityDetails(a) {
 function renderActivities(day) {
   const acts = day ? day.activities : [];
   return `<section class="card">
-    <h2>🏃 Activities & sports</h2>
+    <h2>Activities & sports</h2>
     ${acts.length ? `<div class="list">${acts.map(a => `
       <button class="activity" data-action="edit-activity" data-id="${a.id}">
         <span class="act-icon">${activityType(a).icon}</span>
@@ -783,14 +814,14 @@ function renderActivities(day) {
         <span class="act-cal">~${activityCalories(a)} kcal</span>
       </button>`).join('')}</div>`
       : `<p class="muted">Walks, runs, badminton, swimming, yoga…</p>`}
-    <div class="btn-row"><button class="btn primary" data-action="add-activity">+ Add activity</button></div>
+    <div class="btn-row"><button class="btn primary" data-action="add-activity">${icon('plus')}Add activity</button></div>
   </section>`;
 }
 
 function renderSteps(date, day) {
   const est = dayStats(date).activitySteps;
   return `<section class="card">
-    <h2>👣 Steps</h2>
+    <h2>Steps</h2>
     <label class="field"><span>Total steps for the day — copy it from your phone's Health / Fit app</span>
       <input type="number" inputmode="numeric" min="0" data-field="day-steps" value="${day && day.steps != null ? day.steps : ''}"
         placeholder="${est ? `${fmtNum(est)} estimated from activities` : 'e.g. 8000'}"></label>
@@ -819,15 +850,15 @@ function renderHistory() {
 
   return `<header class="page-head"><h1>History</h1></header>
     <section class="stats">
-      ${tile(`${currentStreak()} 🔥`, 'day streak')}
+      ${tile(currentStreak(), 'day streak')}
       ${tile(activeDays, `active days in ${monthShort}`)}
       ${tile(workouts, `workouts in ${monthShort}`)}
     </section>
     <section class="card">
       <div class="cal-head">
-        <button class="icon-btn" data-action="cal-move" data-delta="-1" aria-label="Previous month">‹</button>
+        <button class="icon-btn" data-action="cal-move" data-delta="-1" aria-label="Previous month">${icon('chevron-left')}</button>
         <h2>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
-        <button class="icon-btn" data-action="cal-move" data-delta="1" aria-label="Next month">›</button>
+        <button class="icon-btn" data-action="cal-move" data-delta="1" aria-label="Next month">${icon('chevron-right')}</button>
       </div>
       <div class="cal-grid">
         ${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="cal-dow">${d}</span>`).join('')}
@@ -846,7 +877,7 @@ function renderRecentDay(date) {
   const d = getDay(date), w = d.workout;
   const lines = [];
   if (w && w.exercises.length) {
-    lines.push(`<div>💪 <strong>${esc(w.name || 'Workout')}</strong> · ${fmtNum(workoutVolume(w).volume)} kg · ~${workoutCalories(w, date)} kcal</div>
+    lines.push(`<div>${icon('dumbbell')}<span><strong>${esc(w.name || 'Workout')}</strong> · ${fmtNum(workoutVolume(w).volume)} kg · ~${workoutCalories(w, date)} kcal</span></div>
       <div class="muted small">${esc(w.exercises.map(e => exById(e.exId).name).join(', '))}</div>`);
   }
   for (const a of d.activities) lines.push(`<div>${activityType(a).icon} ${esc(activityName(a))} · ${a.duration || 0} min</div>`);
@@ -904,14 +935,14 @@ function renderMuscleHeat() {
   const missing = KEY_MUSCLES.filter(m => !sets[m]);
   const fmt = n => Number.isInteger(n) ? n : n.toFixed(1);
   return `<section class="card">
-    <h2>💪 Muscles trained</h2>
+    <h2>Muscles trained</h2>
     <div class="chips">${[7, 30].map(d => `<button class="chip${d === days ? ' active' : ''}" data-action="heat-days" data-days="${d}">Last ${d} days</button>`).join('')}</div>
     ${bodyMap(a => level(areaSets[a]))}
     <div class="legend"><span><i class="dot heat-1"></i>A little</span><span><i class="dot heat-2"></i>Some</span><span><i class="dot heat-3"></i>A lot</span></div>
     ${rows.length ? `<h3>Sets per muscle</h3>
       <ul class="muscle-bars">${rows.map(([m, n]) => `<li><span>${MUSCLE_LABELS[m]}</span>
         <span class="bar"><i class="${level(n)}" style="width:${Math.max(4, n / max * 100)}%"></i></span><strong>${fmt(n)}</strong></li>`).join('')}</ul>
-      ${missing.length ? `<p class="heat-warn">⚠️ Not trained: ${missing.map(m => MUSCLE_LABELS[m]).join(', ')}</p>` : ''}`
+      ${missing.length ? `<p class="heat-warn">${icon('triangle-alert')}<span>Not trained: ${missing.map(m => MUSCLE_LABELS[m]).join(', ')}</span></p>` : ''}`
       : `<p class="muted">No workouts in the last ${days} days.</p>`}
     <p class="muted small">Main muscles count 1 per set, secondary muscles count ½.</p>
   </section>`;
@@ -936,7 +967,7 @@ function renderWeekly() {
     t.minutes += s.minutes; t.calories += s.calories; t.distance += s.distance; t.volume += s.volume;
   }
   return `<section class="card">
-    <h2>📊 This week</h2>
+    <h2>This week</h2>
     <div class="stats">
       ${tile(t.workouts, 'workouts')}
       ${tile(t.activities, 'activities')}
@@ -953,7 +984,7 @@ function renderWeekly() {
 function renderExerciseProgress() {
   const hist = exerciseHistory();
   if (!hist.size) {
-    return `<section class="card"><h2>🏋️ Exercise progress</h2>
+    return `<section class="card"><h2>Exercise progress</h2>
       <p class="muted">Log a few workouts and your strength charts will appear here.</p></section>`;
   }
   const lastDate = id => hist.get(id)[hist.get(id).length - 1].date;
@@ -971,7 +1002,7 @@ function renderExerciseProgress() {
   if (unit === 'reps') for (const s of sessions) for (const x of s.sets) if (x.kg) oneRm = Math.max(oneRm, x.kg * (1 + x.reps / 30));
 
   return `<section class="card">
-    <h2>🏋️ Exercise progress</h2>
+    <h2>Exercise progress</h2>
     <select class="full" data-field="progress-ex">
       ${ids.map(id => `<option value="${esc(id)}"${id === ui.progressEx ? ' selected' : ''}>${esc(exById(id).name)}</option>`).join('')}
     </select>
@@ -1005,7 +1036,7 @@ function renderCardioProgress() {
   const kcal = list.reduce((n, x) => n + activityCalories(x.a), 0);
 
   return `<section class="card">
-    <h2>🏃 Activity progress</h2>
+    <h2>Activity progress</h2>
     <select class="full" data-field="progress-cardio">
       ${types.map(t => `<option value="${t}"${t === ui.progressCardio ? ' selected' : ''}>${ACTIVITY_TYPES[t]?.icon || ''} ${esc(ACTIVITY_TYPES[t]?.name || t)}</option>`).join('')}
     </select>
@@ -1026,7 +1057,7 @@ function renderBests() {
   const rows = [...hist].map(([id, sessions]) => ({ name: exById(id).name, best: bestSet(sessions), unit: unitOf(id) }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return `<section class="card">
-    <h2>🏆 Personal bests</h2>
+    <h2>Personal bests</h2>
     <ul class="session-list">
       ${rows.map(r => `<li><span>${esc(r.name)}</span>
         <span><strong>${fmtSet(r.best, r.unit)}</strong> <span class="muted small">${shortDate(r.best.date)}</span></span></li>`).join('')}
@@ -1043,7 +1074,7 @@ function renderSettings() {
   return `<header class="page-head"><h1>Settings</h1></header>
     ${cloud ? Cloud.renderCard() : ''}
     <section class="card">
-      <h2>⚙️ Preferences</h2>
+      <h2>Preferences</h2>
       <div class="grid-2">
         <label class="field"><span>Your name</span>
           <input type="text" maxlength="30" autocomplete="given-name" data-field="setting-name" value="${esc(state.settings.name || '')}" placeholder="e.g. Arpit"></label>
@@ -1059,30 +1090,32 @@ function renderSettings() {
       <p class="muted small">An active day is a workout, any sport or activity, or ${fmtNum(ACTIVE_STEPS)}+ steps. Body weight is used to estimate calories. The rest timer starts when you tick a set as done.</p>
     </section>
 
+    ${renderLook()}
+
     <section class="card">
-      <h2>📋 Routines</h2>
+      <h2>Routines</h2>
       ${state.templates.length ? `<ul class="session-list">${state.templates.map(t => `<li>
         <span><strong>${esc(t.name)}</strong><br><span class="muted small">${esc(t.exIds.map(id => exById(id).name).join(', '))}</span></span>
-        <button class="icon-btn small" data-action="delete-template" data-id="${t.id}" aria-label="Delete routine">✕</button></li>`).join('')}</ul>`
+        <button class="icon-btn small" data-action="delete-template" data-id="${t.id}" aria-label="Delete routine">${icon('trash-2')}</button></li>`).join('')}</ul>`
         : `<p class="muted small">No routines yet. Log a workout, then tap “Save as routine” to reuse it next time.</p>`}
     </section>
 
     <section class="card">
-      <h2>✏️ Your custom exercises</h2>
+      <h2>Your custom exercises</h2>
       ${custom.length ? `<ul class="session-list">${custom.map(e => `<li>
         <span>${esc(e.name)} <span class="muted small">${esc(e.muscle)}</span></span>
-        <button class="icon-btn small" data-action="delete-exercise" data-id="${e.id}" aria-label="Delete exercise">✕</button></li>`).join('')}</ul>`
+        <button class="icon-btn small" data-action="delete-exercise" data-id="${e.id}" aria-label="Delete exercise">${icon('trash-2')}</button></li>`).join('')}</ul>`
         : `<p class="muted small">None yet. You can create one from the “Add exercise” screen.</p>`}
     </section>
 
     <section class="card">
-      <h2>💾 Backup</h2>
+      <h2>Backup</h2>
       <p class="muted small">${signedIn
         ? 'Your data is synced to your account. You can still download a copy to keep any time.'
         : 'Your data is stored only in this browser on this device. Sign in above to keep it in the cloud, or download a backup now and then.'}</p>
       <div class="btn-row">
-        <button class="btn primary" data-action="export">Download backup</button>
-        <label class="btn" for="import-file">Restore backup</label>
+        <button class="btn primary" data-action="export">${icon('download')}Download backup</button>
+        <label class="btn" for="import-file">${icon('upload')}Restore backup</label>
         <input type="file" id="import-file" accept=".json,application/json" hidden>
       </div>
     </section>
@@ -1091,13 +1124,13 @@ function renderSettings() {
     ${typeof Analytics !== 'undefined' ? Analytics.settingsCard() : ''}
 
     <section class="card">
-      <h2>ℹ️ How estimates work</h2>
+      <h2>How estimates work</h2>
       <p class="muted small"><strong>Steps:</strong> websites can't read your phone's step counter, so type the day's total from your phone's Health / Fit app. If you leave it blank, steps are estimated from walks (~1,300/km), runs (~1,000/km) and hikes (~1,400/km).</p>
       <p class="muted small"><strong>Calories:</strong> estimated from the activity, its intensity, its duration and your body weight (standard MET formula). Treat them as a rough guide.</p>
       <p class="muted small"><strong>Credits:</strong> exercise photos and instructions from
         <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (public domain).
         Muscle diagrams from <a href="https://github.com/giavinh79/react-body-highlighter" target="_blank" rel="noopener">react-body-highlighter</a>
-        (MIT License, © 2020 GV79).</p>
+        (MIT License, © 2020 GV79). Icons from <a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a> (ISC License).</p>
       <p class="muted small"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
       <p class="muted small"><strong>Weight training:</strong> counted from your workout time (the timer, or the duration you type), at about ${kcalFor(STRENGTH_MET, 1)} kcal per minute for your body weight. If no time was logged, it assumes about ${MIN_PER_SET} minutes per set including rest.</p>
     </section>
@@ -1182,7 +1215,7 @@ function bodyMapSvg(primary, secondary) {
 
 const exThumb = e => exInfo(e.id)?.img
   ? `<img class="thumb" src="${exImg(e.id, 0)}" alt="" loading="lazy">`
-  : `<span class="thumb thumb-empty">${MUSCLE_ICONS[e.muscle] || '🏋️'}</span>`;
+  : `<span class="thumb thumb-empty">${icon('dumbbell')}</span>`;
 
 function openExerciseInfo(id, fromPicker) {
   const e = exById(id), i = exInfo(id), m = exMuscles(e);
@@ -1222,7 +1255,7 @@ function openExercisePicker() {
       <h3>Pick a muscle group</h3>
       <div class="muscle-grid">
         ${MUSCLES.map(m => `<button class="type-btn" data-action="pick-muscle" data-muscle="${esc(m)}">
-          <span class="type-icon">${MUSCLE_ICONS[m]}</span><span>${esc(m)}</span></button>`).join('')}
+          <span>${esc(m)}</span></button>`).join('')}
       </div>
     </div>
     <div id="picker-results" class="pick-list" hidden>
@@ -1238,7 +1271,7 @@ function openMuscleList(muscle) {
   openModal(`
     <div class="sheet-head">
       <button class="icon-btn" data-action="add-exercise" aria-label="Back to muscle groups">‹</button>
-      <h2>${MUSCLE_ICONS[muscle]} ${esc(muscle)}</h2>
+      <h2>${esc(muscle)}</h2>
     </div>
     <details class="custom-ex">
       <summary>+ New ${esc(muscle.toLowerCase())} exercise</summary>
@@ -1379,9 +1412,9 @@ function newWorkout(name, exIds) {
 function openExerciseSettings(exId) {
   const e = exById(exId), p = exPrefs(e), unit = exUnit(e);
   const word = { reps: 'Reps', sec: 'Seconds', m: 'Metres' }[unit];
-  openModal(`<h2>⚙️ ${esc(e.name)}</h2>
+  openModal(`<h2>${esc(e.name)}</h2>
     <form id="ex-settings-form" data-id="${esc(exId)}" class="grid-2">
-      <label class="field wide"><span>📝 Note: shown every time you do this exercise</span>
+      <label class="field wide"><span>Note: shown every time you do this exercise</span>
         <textarea name="note" rows="2" placeholder="e.g. Seat height 4, wide grip">${esc(e.note)}</textarea></label>
       <label class="field wide"><span>Measured in</span>
         <select name="unit">${Object.entries(UNITS).map(([k, u]) => `<option value="${k}"${k === unit ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
@@ -1418,7 +1451,7 @@ function openPlateCalc(ei) {
   const weight = Math.max(0, ...ex.sets.filter(s => s.type !== 'warmup').map(s => s.kg || 0)) || (sug && sug.kg) || '';
   plateExId = ex.exId;
   plateEi = Number(ei);
-  openModal(`<h2>🧮 ${esc(exById(ex.exId).name)}</h2>
+  openModal(`<h2>Plates · ${esc(exById(ex.exId).name)}</h2>
     <label class="field"><span>Working weight (kg)</span>
       <input type="number" inputmode="decimal" step="any" min="0" data-field="plate-weight" value="${weight}" placeholder="e.g. 80"></label>
     <div class="field"><span>Bar</span><div class="chips" id="bar-chips">${renderBarChips()}</div></div>
@@ -1525,24 +1558,45 @@ function drawSummaryCard(s) {
     grad.addColorStop(0, color); grad.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
   };
-  const hot = (x0, x1) => {
-    const grad = g.createLinearGradient(x0, 0, x1, 0);
-    grad.addColorStop(0, '#ffb238'); grad.addColorStop(0.5, '#ff7a1a'); grad.addColorStop(1, '#ff3d77');
-    return grad;
+  // The card uses the app's accent colour (Settings → Look)
+  const css = getComputedStyle(document.documentElement);
+  const ACC = (css.getPropertyValue('--accent') || '#c6f432').trim(), ACC_TEXT = (css.getPropertyValue('--accent-text') || '#0b0b0c').trim();
+  const rgba = (hex, a) => { const n = parseInt(hex.replace('#', ''), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+  const hot = () => ACC;
+  // Draws one of the app's line icons onto the canvas
+  const drawIcon = (name, x, y, size, color) => {
+    g.save(); g.translate(x, y); g.scale(size / 24, size / 24);
+    g.strokeStyle = color; g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round';
+    const svg = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${ICONS[name] || ''}</svg>`, 'image/svg+xml');
+    for (const el of svg.documentElement.children) {
+      const a = k => parseFloat(el.getAttribute(k)) || 0;
+      if (el.tagName === 'path') { g.stroke(new Path2D(el.getAttribute('d'))); continue; }
+      g.beginPath();
+      if (el.tagName === 'circle') g.arc(a('cx'), a('cy'), a('r'), 0, Math.PI * 2);
+      else if (el.tagName === 'line') { g.moveTo(a('x1'), a('y1')); g.lineTo(a('x2'), a('y2')); }
+      else if (el.tagName === 'rect') rrect(a('x'), a('y'), a('width'), a('height'), a('rx'));
+      else if (el.tagName === 'polyline' || el.tagName === 'polygon') {
+        const pts = el.getAttribute('points').trim().split(/[\s,]+/).map(Number);
+        for (let i = 0; i < pts.length; i += 2) g[i ? 'lineTo' : 'moveTo'](pts[i], pts[i + 1]);
+        if (el.tagName === 'polygon') g.closePath();
+      }
+      g.stroke();
+    }
+    g.restore();
   };
 
-  // Background: dark base, glowing colour blobs, faint diagonal lines
-  g.fillStyle = '#0b0d12'; g.fillRect(0, 0, W, H);
-  blob(W * 0.95, 120, 950, 'rgba(255,122,26,0.42)');
-  blob(-80, H * 0.62, 900, 'rgba(255,61,119,0.22)');
-  blob(W, H, 800, 'rgba(124,58,237,0.22)');
+  // Background: dark base, glowing accent blobs, faint diagonal lines
+  g.fillStyle = '#0b0b0c'; g.fillRect(0, 0, W, H);
+  blob(W * 0.95, 120, 950, rgba(ACC, 0.38));
+  blob(-80, H * 0.62, 900, rgba(ACC, 0.12));
+  blob(W, H, 800, 'rgba(255,255,255,0.06)');
   g.strokeStyle = 'rgba(255,255,255,0.025)'; g.lineWidth = 2;
   for (let x = -H; x < W; x += 48) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
 
   // Header: logo, brand, date
   g.textBaseline = 'middle';
-  rrect(P, 110, 76, 76, 20); g.fillStyle = hot(P, P + 76); g.fill();
-  g.font = font(400, 42); g.textAlign = 'center'; g.fillText('🏋️', P + 38, 150);
+  rrect(P, 110, 76, 76, 20); g.fillStyle = ACC; g.fill();
+  drawIcon('dumbbell', P + 16, 128, 44, ACC_TEXT);
   g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = font(800, 30); spacing(4);
   g.fillText('WORKOUT TRACKER', P + 100, 150); spacing(0);
   g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = font(600, 30);
@@ -1552,9 +1606,9 @@ function drawSummaryCard(s) {
   // "Workout complete" pill + workout name
   g.font = font(800, 28); spacing(3);
   const pill = '✓  WORKOUT COMPLETE', pw = g.measureText(pill).width + 56;
-  rrect(P, 260, pw, 64, 32); g.fillStyle = 'rgba(255,122,26,0.16)'; g.fill();
-  g.strokeStyle = 'rgba(255,122,26,0.6)'; g.lineWidth = 2; g.stroke();
-  g.fillStyle = '#ffb27a'; g.fillText(pill, P + 28, 293); spacing(0);
+  rrect(P, 260, pw, 64, 32); g.fillStyle = rgba(ACC, 0.16); g.fill();
+  g.strokeStyle = rgba(ACC, 0.6); g.lineWidth = 2; g.stroke();
+  g.fillStyle = ACC; g.fillText(pill, P + 28, 293); spacing(0);
 
   g.textBaseline = 'alphabetic'; g.fillStyle = '#ffffff'; g.font = font(900, 112);
   const nameLines = wrap(s.name, W - 2 * P, 2);
@@ -1583,17 +1637,18 @@ function drawSummaryCard(s) {
   // Stat tiles
   y += 60;
   const tiles = [
-    ['⏱', s.duration ? `${s.duration}` : '—', 'MINUTES'],
-    ['🔥', fmtNum(s.kcal), 'KCAL'],
-    ['💪', `${s.sets}`, 'SETS'],
-    ['🏆', `${s.prs}`, s.prs === 1 ? 'RECORD' : 'RECORDS'],
+    ['timer', s.duration ? `${s.duration}` : '—', 'MINUTES'],
+    ['flame', fmtNum(s.kcal), 'KCAL'],
+    ['dumbbell', `${s.sets}`, 'SETS'],
+    ['trophy', `${s.prs}`, s.prs === 1 ? 'RECORD' : 'RECORDS'],
   ];
   const gap = 20, tw = (W - 2 * P - gap * (tiles.length - 1)) / tiles.length, th = 170;
-  tiles.forEach(([icon, value, label], i) => {
+  tiles.forEach(([ic, value, label], i) => {
     const x = P + i * (tw + gap);
     glass(x, y, tw, th, 28);
     g.textAlign = 'center';
-    g.fillStyle = '#ffffff'; g.font = font(400, 34); g.fillText(icon, x + tw / 2, y + 48);
+    drawIcon(ic, x + tw / 2 - 17, y + 16, 34, ACC);
+    g.fillStyle = '#ffffff';
     g.font = font(800, value.length > 4 ? 48 : 58); g.fillText(value, x + tw / 2, y + 112);
     g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = font(700, 22); spacing(2); g.fillText(label, x + tw / 2, y + 148); spacing(0);
     g.textAlign = 'left';
@@ -1605,7 +1660,7 @@ function drawSummaryCard(s) {
     g.font = font(700, 28);
     let x = P;
     for (const m of s.muscles) {
-      const label = `${MUSCLE_ICONS[m] || ''} ${m}`, mw = g.measureText(label).width + 44;
+      const label = m, mw = g.measureText(label).width + 44;
       if (x + mw > W - P) break;
       rrect(x, y, mw, 58, 29); g.fillStyle = 'rgba(255,255,255,0.08)'; g.fill();
       g.fillStyle = '#ffffff'; g.textBaseline = 'middle'; g.fillText(label, x + 22, y + 30); g.textBaseline = 'alphabetic';
@@ -1624,18 +1679,18 @@ function drawSummaryCard(s) {
     const right = ex.unit === 'reps' ? (ex.best.kg ? `${fmtKg(ex.best.kg)} kg × ${ex.best.reps}` : `${ex.best.reps} reps`) : fmtSet(ex.best, ex.unit);
     g.font = font(800, 38);
     const rw = g.measureText(right).width;
-    g.textAlign = 'right'; g.fillStyle = ex.pr ? '#ffc94a' : '#ffffff'; g.fillText(right, W - P, y + 50);
+    g.textAlign = 'right'; g.fillStyle = ex.pr ? ACC : '#ffffff'; g.fillText(right, W - P, y + 50);
     if (ex.pr) {
       g.font = font(800, 20); spacing(2);
       const bw2 = g.measureText('NEW PR').width + 28;
-      rrect(W - P - bw2, y + 64, bw2, 32, 16); g.fillStyle = hot(W - P - bw2, W - P); g.fill();
-      g.fillStyle = '#ffffff'; g.fillText('NEW PR', W - P - 14, y + 87); spacing(0);
+      rrect(W - P - bw2, y + 64, bw2, 32, 16); g.fillStyle = ACC; g.fill();
+      g.fillStyle = ACC_TEXT; g.fillText('NEW PR', W - P - 14, y + 87); spacing(0);
     }
     g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = font(700, 40);
     g.fillText(fit(ex.name, W - 2 * P - rw - 40), P, y + 50);
     for (let d = 0; d < Math.min(ex.sets, 12); d++) {
       g.beginPath(); g.arc(P + 8 + d * 24, y + 76, 7, 0, Math.PI * 2);
-      g.fillStyle = '#ff7a1a'; g.fill();
+      g.fillStyle = ACC; g.fill();
     }
     g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(P, y + rowH - 2, W - 2 * P, 2);
     y += rowH;
@@ -1649,9 +1704,10 @@ function drawSummaryCard(s) {
   g.textBaseline = 'middle';
   if (s.streak >= 2) {
     g.font = font(800, 30);
-    const label = `🔥 ${s.streak}-day streak`, sw = g.measureText(label).width + 52;
+    const label = `${s.streak}-day streak`, sw = g.measureText(label).width + 52 + 40;
     glass(P, H - 140, sw, 72, 36);
-    g.fillStyle = '#ffffff'; g.fillText(label, P + 26, H - 103);
+    drawIcon('flame', P + 24, H - 120, 32, ACC);
+    g.fillStyle = '#ffffff'; g.fillText(label, P + 66, H - 103);
   }
   g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,0.5)'; g.font = font(700, 28);
   g.fillText('Logged with Workout Tracker', W - P, H - 103);
@@ -1663,7 +1719,7 @@ let summaryFile = null;
 
 async function openSummary() {
   const s = workoutSummary(ui.date);
-  openModal(`<h2>🎉 Great workout!</h2><div id="card-wrap"><p class="muted">Creating your summary card…</p></div>`);
+  openModal(`<h2>Great workout!</h2><div id="card-wrap"><p class="muted">Creating your summary card…</p></div>`);
   const blob = await drawSummaryCard(s);
   const wrap = document.getElementById('card-wrap');
   if (!wrap || !blob) return;
@@ -1671,7 +1727,7 @@ async function openSummary() {
   // A data URL (not a blob URL) so press-and-hold "Save to Photos" works on phones
   const dataUrl = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
   wrap.innerHTML = `<img class="summary-img" id="summary-img" src="${dataUrl}" alt="Workout summary card">
-    <div class="btn-row"><button class="btn primary" data-action="share-card">📤 Share or save to Photos</button></div>
+    <div class="btn-row"><button class="btn primary" data-action="share-card">${icon('share')}Share or save to Photos</button></div>
     <p class="muted small">In the share menu, tap <strong>Save Image</strong> to put it in your Photos, or pick WhatsApp or Instagram.
       You can also press and hold the picture above to save it.</p>`;
 }
@@ -1709,7 +1765,7 @@ function tickTimer() {
   clearInterval(timer.interval);
   timer.interval = null;
   timerEl.classList.add('finished');
-  timerText.textContent = 'Go! 💪';
+  timerText.textContent = 'Go!';
   if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
   beep();
   timer.hide = setTimeout(stopTimer, 4000);
@@ -1760,7 +1816,7 @@ function undo() {
   else if (scope === 'exercises') { state.exercises = v.exercises; state.templates = v.templates; }
   else if (v) state.days[scope] = v; else delete state.days[scope];
   hideUndo(); save(); render();
-  toast('↩️ Undone');
+  toast('Undone');
 }
 
 /* ------------------------------ Toast ------------------------------ */
@@ -1799,7 +1855,7 @@ function importData(file) {
     if (!confirm(`Restore this backup (${n} days of data)? It will replace everything ${where}.`)) return;
     state = data;
     save(); render();
-    toast('✅ Backup restored');
+    toast('Backup restored');
   };
   reader.readAsText(file);
 }
@@ -1809,6 +1865,8 @@ function importData(file) {
 const currentWorkout = () => getDay(ui.date).workout;
 
 const actions = {
+  'set-theme'({ theme }) { state.settings.theme = theme === 'auto' ? undefined : theme; save(); render(); },
+  'set-accent'({ accent }) { state.settings.accent = accent === 'volt' ? undefined : accent; save(); render(); },
   'nav'({ tab }) {
     ui.tab = tab;
     if (tab === 'history') ui.calMonth = ui.date.slice(0, 7);
@@ -1829,7 +1887,7 @@ const actions = {
   'choose-template'() {
     openModal(`<h2>Start a routine</h2><div class="list">
       ${state.templates.map(t => `<button class="activity" data-action="start-template" data-id="${t.id}">
-        <span class="act-icon">📋</span>
+        <span class="act-icon">${icon('clipboard-list')}</span>
         <span class="act-body"><span class="act-name">${esc(t.name)}</span>
           <span class="muted small">${esc(t.exIds.map(id => exById(id).name).join(', '))}</span></span>
       </button>`).join('')}</div>`);
@@ -1854,15 +1912,15 @@ const actions = {
     }
     if (!w.name) w.name = name;
     save(); render();
-    toast('📋 Routine saved');
+    toast('Routine saved');
   },
   'choose-repeat'() {
-    openModal(`<h2>🔁 Repeat a workout</h2>
+    openModal(`<h2>Repeat a workout</h2>
       <p class="muted small">Starts the same exercises. Your last weights show as hints.</p>
       <div class="list">${pastWorkouts(ui.date).slice(0, 15).map(date => {
         const w = getDay(date).workout;
         return `<button class="activity" data-action="repeat-workout" data-date="${date}">
-          <span class="act-icon">💪</span>
+          <span class="act-icon">${icon('dumbbell')}</span>
           <span class="act-body"><span class="act-name">${esc(w.name || 'Workout')} <span class="muted small">· ${shortDate(date)}</span></span>
             <span class="muted small">${esc(w.exercises.map(e => exById(e.exId).name).join(', '))}</span></span>
         </button>`;
@@ -1872,7 +1930,7 @@ const actions = {
     const w = getDay(date).workout;
     newWorkout(w.name, w.exercises.map(e => e.exId));
     closeModal(); render();
-    toast(`🔁 ${w.name || 'Workout'} started`);
+    toast(`${w.name || 'Workout'} started`);
   },
   'repeat-today'({ date }) {
     const w = getDay(date).workout, today = todayStr();
@@ -1887,7 +1945,7 @@ const actions = {
       newWorkout(w.name, exIds);
     }
     render(); window.scrollTo(0, 0);
-    toast(`🔁 ${w.name || 'Workout'} added to today`);
+    toast(`${w.name || 'Workout'} added to today`);
   },
   'move-exercise'({ ei, dir }) {
     const list = currentWorkout().exercises, i = Number(ei), j = i + Number(dir);
@@ -1959,7 +2017,7 @@ const actions = {
     const isPR = prSetIndex(ex, ui.date) === Number(si);
     save(); render();
     startTimer(state.settings.restSeconds);
-    if (isPR) toast('🏆 New personal record!');
+    if (isPR) toast('New personal record!');
     // Moved on to the next exercise? Bring it into view.
     const next = activeSet(w);
     if (next && next.ei !== ei) {
