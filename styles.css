@@ -517,3 +517,54 @@ body.onboarding .snackbar { display: none; }
 .hold-btn { width: 100%; min-height: 50px; margin: -4px 0 12px; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .hold-btn.running.reached { background: var(--green); border-color: var(--green); color: #fff; }
 .new-ex-form select { min-width: 0; padding: 0 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; }
+
+/* ---------- Teams ---------- */
+.board-tabs { margin: 0 0 12px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.board-tabs::-webkit-scrollbar { display: none; }
+.board-tabs .chip { flex: none; white-space: nowrap; }
+.board-head h2 { margin: 0 0 2px; }
+.board-head p, .board-week { margin: 0; }
+.board-week { margin: 6px 0 4px; }
+.board { list-style: none; margin: 0; padding: 0; }
+.board-row {
+  display: grid; grid-template-columns: 28px 34px minmax(0, 1fr) auto auto; align-items: center; gap: 8px;
+  padding: 10px 6px; border-bottom: 1px solid var(--border); cursor: pointer;
+}
+.board-row:last-child { border-bottom: none; }
+.board-row.me { background: var(--green-soft); border-radius: 12px; border-bottom-color: transparent; }
+.board-rank { font-size: 1.2rem; text-align: center; }
+.rank-no { font-size: 0.85rem; font-weight: 700; color: var(--muted); }
+.board-emoji { font-size: 1.5rem; text-align: center; line-height: 1; }
+.board-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.board-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-main > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-dots { display: flex; gap: 4px; }
+.board-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); }
+.board-dots i.on { background: var(--accent); border-color: var(--accent); }
+.board-dots i.today { box-shadow: 0 0 0 1.5px var(--text); }
+.board-score { text-align: center; min-width: 34px; }
+.board-score strong { display: block; font-size: 1.25rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.cheer-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface-2); font-size: 1.2rem; cursor: pointer; color: var(--text);
+}
+.cheer-btn.done { font-size: 0.8rem; opacity: 0.7; cursor: default; }
+.cheer-btn:not(.done):active { transform: scale(0.9); }
+.board-last { margin: 12px 0 0; }
+.cheers-card { display: flex; align-items: center; gap: 12px; }
+.cheers-big { font-size: 2rem; }
+.teams-hero { text-align: center; }
+.teams-hero-icon { font-size: 3rem; margin-bottom: 4px; }
+.teams-hero .welcome-list { text-align: left; }
+.teams-hero .btn-row { justify-content: center; }
+.center-row { justify-content: center; margin: -4px 0 14px; }
+.me-line { display: flex; align-items: center; gap: 10px; }
+.me-line .btn { margin-left: auto; }
+.emoji-pick .chip { font-size: 1.35rem; padding: 4px 10px; cursor: pointer; }
+.invite-code { font-size: 1.5rem; font-weight: 700; letter-spacing: 0.15em; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.member-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.member-head h2 { margin: 0; }
+.member-head p { margin: 2px 0 0; }
+.member-emoji { font-size: 2.4rem; }
+.streak-line { font-size: 1.05rem; margin: 4px 0 0; }
+.check-row span .small { font-weight: normal; }

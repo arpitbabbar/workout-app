@@ -5,7 +5,7 @@
    and the "What's new" note after updates.
    ===================================================================== */
 
-const APP_VERSION = 4;
+const APP_VERSION = 5;
 const WHATS_NEW = {
   2: [
     ['☁️', 'Sign in to keep your workouts safe and on all your devices'],
@@ -13,7 +13,6 @@ const WHATS_NEW = {
     ['🔁', 'Repeat a past workout in one tap'],
     ['↕️', 'Reorder exercises in a workout'],
     ['💬', 'Send feedback from Settings'],
-    ['👥', 'Coming soon: teams & a weekly leaderboard with friends'],
   ],
   3: [
     ['➕', 'Big − / + buttons for weight and reps: no keyboard needed'],
@@ -27,6 +26,12 @@ const WHATS_NEW = {
     ['🧳', "Carries in metres: farmer's walk, suitcase carry, sled push"],
     ['⚙️', 'Any exercise can be switched to seconds or metres in its ⚙️ settings'],
   ],
+  5: [
+    ['👥', 'Teams: make a team, share the invite link on WhatsApp, and see who is active on the most days each week'],
+    ['👑', "Last week's winner gets a crown"],
+    ['👏', 'Cheer friends on the days they work out'],
+    ['🌍', 'Optional Everyone board: see how you rank against everyone using the app'],
+  ],
 };
 // Short list for existing users going through setup for the first time
 const WELCOME_BACK = [
@@ -35,7 +40,7 @@ const WELCOME_BACK = [
   ['➕', 'Big − / + buttons and one-tap sets: faster logging at the gym'],
   ['🔁', 'Repeat a past workout, reorder exercises, undo mistakes'],
   ['💬', 'Send feedback from Settings'],
-  ['👥', 'Coming soon: teams & a weekly leaderboard with friends'],
+  ['👥', 'Teams: a weekly leaderboard with friends, plus cheers 👏'],
 ];
 // Everything new since the version someone last saw
 const newSince = seen => Object.keys(WHATS_NEW).map(Number).filter(v => v > seen && v <= APP_VERSION)

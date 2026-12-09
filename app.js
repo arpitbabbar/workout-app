@@ -499,9 +499,11 @@ function render() {
   document.body.classList.toggle('onboarding', setup);
   if (setup) { app.innerHTML = Welcome.render(); return; }
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === ui.tab));
-  const views = { today: renderToday, history: renderHistory, progress: renderProgress, more: renderSettings };
-  app.innerHTML = views[ui.tab]();
+  const views = { today: renderToday, history: renderHistory, progress: renderProgress, more: renderSettings,
+    teams: () => (typeof Teams !== 'undefined' ? Teams.renderTab() : '') };
+  app.innerHTML = (views[ui.tab] || renderToday)();
   updateWakeLock();
+  if (typeof Teams !== 'undefined') Teams.afterRender();
 }
 
 // Keep the screen on while a workout is running (Settings → Keep screen on)

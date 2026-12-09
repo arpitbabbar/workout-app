@@ -170,6 +170,7 @@ const Cloud = (() => {
       saveMeta();
       setStatus('idle');
       if (changed) refresh();
+      if (typeof Teams !== 'undefined') Teams.afterSync();
     } catch (e) {
       saveMeta();
       errorMsg = (e && e.message) || String(e);
@@ -347,6 +348,7 @@ const Cloud = (() => {
     if (typeof Analytics !== 'undefined') Analytics.reset();
     meta = blankMeta(); saveMeta();
     user = null;
+    if (typeof Teams !== 'undefined') Teams.reset();
     if (wipe) {
       state = defaultState();
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
@@ -357,7 +359,7 @@ const Cloud = (() => {
 
   async function deleteAccount() {
     if (!user) return;
-    if (!confirm(`Delete your account (${user.email}) and everything saved in it? This cannot be undone.\n\nThe data on this device stays until you erase it below.`)) return;
+    if (!confirm(`Delete your account (${user.email}) and everything saved in it? You'll also leave your teams. This cannot be undone.\n\nThe data on this device stays until you erase it below.`)) return;
     const { error } = await db.rpc('delete_my_account');
     if (error) { alert(`Couldn't delete the account: ${friendlyError(error)}`); return; }
     track('account_deleted');
@@ -365,6 +367,7 @@ const Cloud = (() => {
     if (typeof Analytics !== 'undefined') Analytics.reset();
     meta = blankMeta(); saveMeta();
     user = null;
+    if (typeof Teams !== 'undefined') Teams.reset();
     render();
     toast('Account deleted');
   }
@@ -432,6 +435,7 @@ const Cloud = (() => {
     get email() { return user ? user.email : ''; },
     get userId() { return user ? user.id : null; },
     get available() { return !!db; },
+    get db() { return db; },
     // For tests
     _meta: () => meta, _records: records,
   };
