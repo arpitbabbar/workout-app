@@ -5,7 +5,7 @@
    and the "What's new" note after updates.
    ===================================================================== */
 
-const APP_VERSION = 2;
+const APP_VERSION = 3;
 const WHATS_NEW = {
   2: [
     ['☁️', 'Sign in to keep your workouts safe and on all your devices'],
@@ -15,7 +15,26 @@ const WHATS_NEW = {
     ['💬', 'Send feedback from Settings'],
     ['👥', 'Coming soon: teams & a weekly leaderboard with friends'],
   ],
+  3: [
+    ['➕', 'Big − / + buttons for weight and reps: no keyboard needed'],
+    ['✅', 'One tap on ✓ logs the grey numbers, then it jumps to your next set'],
+    ['🔆', 'The screen stays on during a workout (switch it off in Settings)'],
+    ['⏱', 'Bigger rest timer with −15 / +30'],
+    ['↩️', 'Deleted something by mistake? Tap Undo'],
+  ],
 };
+// Short list for existing users going through setup for the first time
+const WELCOME_BACK = [
+  ['☁️', 'Sign in to keep your workouts safe and on all your devices'],
+  ['🎯', 'Weekly goal ring on the Log tab'],
+  ['➕', 'Big − / + buttons and one-tap sets: faster logging at the gym'],
+  ['🔁', 'Repeat a past workout, reorder exercises, undo mistakes'],
+  ['💬', 'Send feedback from Settings'],
+  ['👥', 'Coming soon: teams & a weekly leaderboard with friends'],
+];
+// Everything new since the version someone last saw
+const newSince = seen => Object.keys(WHATS_NEW).map(Number).filter(v => v > seen && v <= APP_VERSION)
+  .sort((a, b) => a - b).flatMap(v => WHATS_NEW[v]);
 
 const Welcome = (() => {
   let step = null;
@@ -97,7 +116,7 @@ const Welcome = (() => {
         <h1>👋 What's new</h1>
         <p class="muted">A few new things, and 30 seconds of setup to get the most out of them.</p>
       </div>
-      <ul class="welcome-list">${WHATS_NEW[APP_VERSION].map(([icon, text]) => `<li><span>${icon}</span>${esc(text)}</li>`).join('')}</ul>
+      <ul class="welcome-list">${WELCOME_BACK.map(([icon, text]) => `<li><span>${icon}</span>${esc(text)}</li>`).join('')}</ul>
       <div class="welcome-actions"><button class="btn primary" data-action="ob-next">Let's go</button></div>`),
 
     you: () => frame(`
@@ -197,7 +216,7 @@ const Welcome = (() => {
   // After an update: show what changed, once
   function checkWhatsNew() {
     if (!state.settings.setupDone || (state.settings.seenVersion || 0) >= APP_VERSION) return;
-    const items = WHATS_NEW[APP_VERSION] || [];
+    const items = newSince(state.settings.seenVersion || 1);
     state.settings.seenVersion = APP_VERSION;
     save();
     if (!items.length) return;

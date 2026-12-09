@@ -22,9 +22,12 @@
   <div id="timer" class="timer hidden" role="timer" aria-live="polite">
     <span>Rest</span>
     <strong id="timer-text">0:00</strong>
-    <button data-action="timer-add">+30s</button>
+    <button data-action="timer-less" aria-label="15 seconds less">−15</button>
+    <button data-action="timer-add" aria-label="30 seconds more">+30</button>
     <button data-action="timer-skip">Skip</button>
   </div>
+
+  <div id="snackbar" class="snackbar hidden" role="status" aria-live="polite"></div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

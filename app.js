@@ -161,7 +161,7 @@ function save() {
 }
 
 let state = loadState();
-const ui = { tab: 'today', date: todayStr(), calMonth: todayStr().slice(0, 7), progressEx: null, progressCardio: null, heatDays: 7 };
+const ui = { activeEi: null, tab: 'today', date: todayStr(), calMonth: todayStr().slice(0, 7), progressEx: null, progressCardio: null, heatDays: 7 };
 
 const getDay = date => state.days[date] || null;
 function ensureDay(date) {
@@ -258,6 +258,33 @@ function suggestion(exId, date) {
 function setHint(sug, si) {
   if (!sug) return null;
   return { kg: sug.kg, reps: sug.reps[Math.min(si, sug.reps.length - 1)] };
+}
+
+// What a set will be if you just tap ✓: kg from the set before (today's choice), else the suggestion;
+// reps from the suggestion, else the set before
+function setDefaults(ex, si, date) {
+  const s = ex.sets[si];
+  const work = workingIndexes(ex.sets)[si];
+  const hint = work >= 0 ? setHint(suggestion(ex.exId, date), work) : null;
+  const warm = s.type === 'warmup';
+  const prev = ex.sets.slice(0, si).reverse().find(x => (x.type === 'warmup') === warm && (x.kg != null || x.reps != null));
+  const pick = (...v) => v.find(x => x != null && x !== '') ?? null;
+  return {
+    kg: pick(prev && prev.kg, hint && hint.kg),
+    reps: pick(hint && hint.reps, prev && prev.reps),
+  };
+}
+
+// The set you're on: the first open set in the exercise you last ticked, then the ones after it
+function activeSet(w) {
+  if (!w || w.finishedAt || !w.exercises.length) return null;
+  const n = w.exercises.length;
+  const start = ui.activeEi != null && ui.activeEi < n ? ui.activeEi : 0;
+  for (let k = 0; k < n; k++) {
+    const ei = (start + k) % n, si = w.exercises[ei].sets.findIndex(x => !x.done);
+    if (si >= 0) return { ei, si };
+  }
+  return null;
 }
 
 function platesPerSide(total, bar) {
@@ -426,7 +453,27 @@ function render() {
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === ui.tab));
   const views = { today: renderToday, history: renderHistory, progress: renderProgress, more: renderSettings };
   app.innerHTML = views[ui.tab]();
+  updateWakeLock();
 }
+
+// Keep the screen on while a workout is running (Settings → Keep screen on)
+let wakeLock = null, wakeBusy = false;
+async function updateWakeLock() {
+  if (!('wakeLock' in navigator) || wakeBusy) return;
+  const w = getDay(todayStr()) && getDay(todayStr()).workout;
+  const want = state.settings.keepAwake !== false && document.visibilityState === 'visible' && !!w && isLive(w, todayStr());
+  wakeBusy = true;
+  try {
+    if (want && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!want && wakeLock) {
+      await wakeLock.release(); wakeLock = null;
+    }
+  } catch (e) { /* not allowed right now (e.g. low battery) */ }
+  wakeBusy = false;
+}
+document.addEventListener('visibilitychange', () => updateWakeLock());
 
 /* ---------- Log (one day) ---------- */
 
@@ -513,7 +560,7 @@ function renderWorkout(date, day) {
       <input class="title-input" data-field="workout-name" value="${esc(w.name)}" placeholder="Workout name (e.g. Push day)">
     </div>
     ${renderWorkoutStatus(w, date)}
-    ${w.exercises.map((ex, ei) => renderExercise(ex, ei, date, w.exercises.length)).join('')}
+    ${(() => { const act = activeSet(w); return w.exercises.map((ex, ei) => renderExercise(ex, ei, date, w.exercises.length, act)).join(''); })()}
     <button class="btn${w.exercises.length ? '' : ' primary'}" data-action="add-exercise">+ Add exercise</button>
     <div class="grid-2">
       <label class="field"><span>Duration (min)</span>
@@ -547,23 +594,40 @@ function renderWorkoutStatus(w, date) {
   return fire ? `<div class="workout-status">${fire.slice(3)}</div>` : '';
 }
 
-function renderExercise(ex, ei, date, count) {
+function renderExercise(ex, ei, date, count, act) {
   const info = exById(ex.exId);
   const prefs = exPrefs(info);
   const last = lastSession(ex.exId, date);
   const sug = suggestion(ex.exId, date);
   const pr = prSetIndex(ex, date);
   const wi = workingIndexes(ex.sets);
+  const step = prefs.step;
   const rows = ex.sets.map((s, si) => {
-    const hint = wi[si] >= 0 ? setHint(sug, wi[si]) : null;
+    const def = s.done ? {} : setDefaults(ex, si, date);
     const at = `data-ei="${ei}" data-si="${si}"`;
     const label = si === pr ? '🏆' : s.type ? SET_TYPE_INFO[s.type][0] : wi[si] + 1;
-    return `<div class="set-row${s.done ? ' done' : ''}">
+    const active = act && act.ei === ei && act.si === si;
+    const row = `<div class="set-row${s.done ? ' done' : ''}${active ? ' active' : ''}">
       <button class="set-no${s.type ? ` type-${s.type}` : ''}" data-action="cycle-set-type" ${at} aria-label="Change set type">${label}</button>
-      <input type="number" inputmode="decimal" step="any" min="0" data-field="set-kg" ${at} value="${s.kg ?? ''}" placeholder="${hint && hint.kg ? fmtKg(hint.kg) : 'kg'}" aria-label="Weight in kg">
-      <input type="number" inputmode="numeric" step="1" min="0" data-field="set-reps" ${at} value="${s.reps ?? ''}" placeholder="${hint ? hint.reps : 'reps'}" aria-label="Reps">
+      <input type="number" inputmode="decimal" step="any" min="0" data-field="set-kg" ${at} value="${s.kg ?? ''}" placeholder="${def.kg ? fmtKg(def.kg) : 'kg'}" aria-label="Weight in kg">
+      <input type="number" inputmode="numeric" step="1" min="0" data-field="set-reps" ${at} value="${s.reps ?? ''}" placeholder="${def.reps ?? 'reps'}" aria-label="Reps">
       <button class="check" data-action="toggle-done" ${at} aria-label="Mark set done">✓</button>
       <button class="icon-btn small" data-action="remove-set" ${at} aria-label="Remove set">✕</button>
+    </div>`;
+    if (!active) return row;
+    // Big − / + buttons for the set you're on, so you rarely need the keyboard
+    const kg = s.kg ?? def.kg ?? 0, reps = s.reps ?? def.reps ?? 0;
+    return row + `<div class="stepper-row">
+      <div class="stepper">
+        <button data-action="step" ${at} data-f="kg" data-d="-1" aria-label="${fmtKg(step)} kg less">−</button>
+        <span><strong>${fmtKg(kg)}</strong>kg</span>
+        <button data-action="step" ${at} data-f="kg" data-d="1" aria-label="${fmtKg(step)} kg more">+</button>
+      </div>
+      <div class="stepper">
+        <button data-action="step" ${at} data-f="reps" data-d="-1" aria-label="One rep less">−</button>
+        <span><strong>${reps}</strong>reps</span>
+        <button data-action="step" ${at} data-f="reps" data-d="1" aria-label="One rep more">+</button>
+      </div>
     </div>`;
   }).join('');
   const canFill = sug && ex.sets.some(s => !s.done && s.type !== 'warmup' && (s.kg == null || s.reps == null));
@@ -907,6 +971,8 @@ function renderSettings() {
         <label class="field"><span>Rest timer (seconds)</span>
           <input type="number" inputmode="numeric" min="5" data-field="setting-rest" value="${state.settings.restSeconds}"></label>
       </div>
+      <label class="check-row"><input type="checkbox" data-field="setting-awake"${state.settings.keepAwake !== false ? ' checked' : ''}>
+        <span>Keep the screen on during a workout</span></label>
       <p class="muted small">An active day is a workout, any sport or activity, or ${fmtNum(ACTIVE_STEPS)}+ steps. Body weight is used to estimate calories. The rest timer starts when you tick a set as done.</p>
     </section>
 
@@ -1061,13 +1127,15 @@ const pickItem = (e, sub) => `<div class="pick-item" role="button" tabindex="0" 
 
 // Step 1: search, recent shortcuts, and muscle group cards
 function openExercisePicker() {
-  const recent = recentExerciseIds(6);
+  const w = getDay(ui.date) && getDay(ui.date).workout;
+  const inWorkout = new Set(w ? w.exercises.map(e => e.exId) : []);
+  const recent = recentExerciseIds(14).filter(id => !inWorkout.has(id)).slice(0, 8);
+  const lastText = id => { const l = lastSession(id, ui.date); return l ? `Last: ${l.sets.slice(0, 3).map(fmtSet).join(', ')}` : exById(id).muscle; };
   openModal(`
     <h2>Add exercise</h2>
     <input type="search" class="search" placeholder="Search all exercises…" data-field="ex-search" autocomplete="off">
     <div id="picker-browse">
-      ${recent.length ? `<h3>Recent</h3><div class="chips">${recent.map(id =>
-        `<button class="chip" data-action="pick-exercise" data-id="${esc(id)}">${esc(exById(id).name)}</button>`).join('')}</div>` : ''}
+      ${recent.length ? `<h3>Recent</h3><div class="pick-list recent">${recent.map(id => pickItem(exById(id), lastText(id))).join('')}</div>` : ''}
       <h3>Pick a muscle group</h3>
       <div class="muscle-grid">
         ${MUSCLES.map(m => `<button class="type-btn" data-action="pick-muscle" data-muscle="${esc(m)}">
@@ -1525,7 +1593,7 @@ let timer = null, audioCtx = null;
 function startTimer(seconds) {
   stopTimer();
   try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) { /* no sound */ }
-  timer = { end: Date.now() + seconds * 1000, interval: setInterval(tickTimer, 250), hide: null };
+  timer = { end: Date.now() + seconds * 1000, total: seconds * 1000, interval: setInterval(tickTimer, 250), hide: null };
   timerEl.classList.remove('hidden', 'finished');
   tickTimer();
 }
@@ -1534,12 +1602,13 @@ function tickTimer() {
   if (!timer || !timer.interval) return;
   const left = Math.max(0, Math.round((timer.end - Date.now()) / 1000));
   timerText.textContent = `${Math.floor(left / 60)}:${pad(left % 60)}`;
+  timerEl.style.setProperty('--p', Math.max(0, Math.min(1, (timer.end - Date.now()) / timer.total)));
   if (left > 0) return;
   clearInterval(timer.interval);
   timer.interval = null;
   timerEl.classList.add('finished');
   timerText.textContent = 'Go! 💪';
-  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
   beep();
   timer.hide = setTimeout(stopTimer, 4000);
 }
@@ -1559,6 +1628,37 @@ function beep() {
     osc.start();
     osc.stop(audioCtx.currentTime + 0.3);
   } catch (e) { /* no sound */ }
+}
+
+/* ------------------------------ Undo ------------------------------ */
+
+// Deletes happen straight away; a bar at the bottom offers "Undo" for a few seconds
+let undoState = null, undoTimeout;
+function withUndo(msg, scope, change) {
+  const read = () => scope === 'templates' ? state.templates
+    : scope === 'exercises' ? { exercises: state.exercises, templates: state.templates }
+    : state.days[scope] ?? null;
+  const snap = JSON.stringify(read());
+  change();
+  undoState = { scope, snap };
+  const bar = document.getElementById('snackbar');
+  bar.innerHTML = `<span>${esc(msg)}</span><button data-action="undo">Undo</button>`;
+  bar.classList.remove('hidden');
+  clearTimeout(undoTimeout);
+  undoTimeout = setTimeout(hideUndo, 6000);
+}
+function hideUndo() {
+  undoState = null;
+  document.getElementById('snackbar').classList.add('hidden');
+}
+function undo() {
+  if (!undoState) return;
+  const { scope, snap } = undoState, v = JSON.parse(snap);
+  if (scope === 'templates') state.templates = v;
+  else if (scope === 'exercises') { state.exercises = v.exercises; state.templates = v.templates; }
+  else if (v) state.days[scope] = v; else delete state.days[scope];
+  hideUndo(); save(); render();
+  toast('↩️ Undone');
 }
 
 /* ------------------------------ Toast ------------------------------ */
@@ -1696,9 +1796,8 @@ const actions = {
     if (card) card.scrollIntoView({ block: 'center' });
   },
   'delete-workout'() {
-    if (!confirm('Delete this whole workout?')) return;
-    getDay(ui.date).workout = null;
-    pruneDay(ui.date); save(); render();
+    const date = ui.date;
+    withUndo('Workout deleted', date, () => { getDay(date).workout = null; pruneDay(date); save(); render(); });
   },
 
   'add-exercise'() { openExercisePicker(); },
@@ -1706,9 +1805,7 @@ const actions = {
   'pick-exercise'({ id }) { addExerciseToWorkout(id); },
   'remove-exercise'({ ei }) {
     const w = currentWorkout();
-    if (!confirm(`Remove ${exById(w.exercises[ei].exId).name} from this workout?`)) return;
-    w.exercises.splice(ei, 1);
-    save(); render();
+    withUndo(`${exById(w.exercises[ei].exId).name} removed`, ui.date, () => { w.exercises.splice(ei, 1); save(); render(); });
   },
   'add-set'({ ei }) {
     const sets = currentWorkout().exercises[ei].sets;
@@ -1717,25 +1814,40 @@ const actions = {
     save(); render();
   },
   'remove-set'({ ei, si }) {
-    currentWorkout().exercises[ei].sets.splice(si, 1);
+    withUndo('Set removed', ui.date, () => { currentWorkout().exercises[ei].sets.splice(si, 1); save(); render(); });
+  },
+  'step'({ ei, si, f, d }) {
+    const ex = currentWorkout().exercises[ei], s = ex.sets[si];
+    const base = s[f] ?? setDefaults(ex, Number(si), ui.date)[f] ?? 0;
+    const inc = f === 'kg' ? exPrefs(exById(ex.exId)).step : 1;
+    s[f] = Math.max(0, Math.round((base + Number(d) * inc) * 100) / 100);
+    ui.activeEi = Number(ei);
     save(); render();
   },
+  'undo'() { undo(); },
   'toggle-done'({ ei, si }) {
-    const ex = currentWorkout().exercises[ei], s = ex.sets[si];
-    if (s.done) { s.done = false; save(); render(); return; }
-    // Empty boxes? Use the grey hint (today's suggestion).
-    const work = workingIndexes(ex.sets)[si];
-    const hint = work >= 0 ? setHint(suggestion(ex.exId, ui.date), work) : null;
-    if (hint) {
-      if (s.kg == null) s.kg = hint.kg;
-      if (s.reps == null) s.reps = hint.reps;
-    }
+    const w = currentWorkout(), ex = w.exercises[ei], s = ex.sets[si];
+    ei = Number(ei);
+    if (s.done) { s.done = false; ui.activeEi = ei; save(); render(); return; }
+    // Empty boxes? Use the grey numbers (the set before, or today's suggestion).
+    const def = setDefaults(ex, Number(si), ui.date);
+    if (s.kg == null) s.kg = def.kg;
+    if (s.reps == null) s.reps = def.reps;
     if (!(s.reps > 0)) { toast('Enter your reps first'); return; }
     s.done = true;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // close the keyboard
+    ui.activeEi = ei;
     const isPR = prSetIndex(ex, ui.date) === Number(si);
     save(); render();
     startTimer(state.settings.restSeconds);
     if (isPR) toast('🏆 New personal record!');
+    // Moved on to the next exercise? Bring it into view.
+    const next = activeSet(w);
+    if (next && next.ei !== ei) {
+      ui.activeEi = next.ei;
+      const row = app.querySelector('.set-row.active');
+      if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   },
 
   'use-suggestion'({ ei }) {
@@ -1814,25 +1926,27 @@ const actions = {
     if (a) openActivityForm(a.type, a);
   },
   'delete-activity'({ id }) {
-    if (!confirm('Delete this activity?')) return;
-    const day = getDay(ui.date);
-    day.activities = day.activities.filter(x => x.id !== id);
-    pruneDay(ui.date); save(); closeModal(); render();
+    const date = ui.date, day = getDay(date);
+    const a = day.activities.find(x => x.id === id);
+    withUndo(`${a ? activityName(a) : 'Activity'} deleted`, date, () => {
+      day.activities = day.activities.filter(x => x.id !== id);
+      pruneDay(date); save(); closeModal(); render();
+    });
   },
 
   'delete-template'({ id }) {
     const t = state.templates.find(x => x.id === id);
-    if (!t || !confirm(`Delete routine "${t.name}"?`)) return;
-    state.templates = state.templates.filter(x => x.id !== id);
-    save(); render();
+    if (!t) return;
+    withUndo(`Routine "${t.name}" deleted`, 'templates', () => { state.templates = state.templates.filter(x => x.id !== id); save(); render(); });
   },
   'delete-exercise'({ id }) {
     const used = Object.values(state.days).some(d => d.workout && d.workout.exercises.some(e => e.exId === id));
     if (used) { alert("This exercise is used in your workout history, so it can't be deleted."); return; }
-    if (!confirm(`Delete "${exById(id).name}"?`)) return;
-    state.exercises = state.exercises.filter(e => e.id !== id);
-    state.templates.forEach(t => { t.exIds = t.exIds.filter(x => x !== id); });
-    save(); render();
+    withUndo(`"${exById(id).name}" deleted`, 'exercises', () => {
+      state.exercises = state.exercises.filter(e => e.id !== id);
+      state.templates.forEach(t => { t.exIds = t.exIds.filter(x => x !== id); });
+      save(); render();
+    });
   },
   'export'() { exportData(); },
   'reset'() {
@@ -1844,7 +1958,8 @@ const actions = {
   },
 
   'modal-close'() { closeModal(); },
-  'timer-add'() { if (timer && timer.interval) { timer.end += 30000; tickTimer(); } },
+  'timer-add'() { if (timer && timer.interval) { timer.end += 30000; timer.total += 30000; tickTimer(); } },
+  'timer-less'() { if (timer && timer.interval) { timer.end -= 15000; tickTimer(); } },
   'timer-skip'() { stopTimer(); },
 };
 
@@ -1889,6 +2004,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.field === 'progress-ex') { ui.progressEx = t.value; render(); }
+  if (t.dataset.field === 'setting-awake') { state.settings.keepAwake = t.checked; save(); updateWakeLock(); }
   if (t.dataset.field === 'progress-cardio') { ui.progressCardio = t.value; render(); }
   if (t.id === 'import-file' && t.files[0]) { importData(t.files[0]); t.value = ''; }
 });
@@ -1930,7 +2046,9 @@ function hideQuickPick() {
 }
 
 document.addEventListener('focusin', e => {
-  if (e.target.dataset && e.target.dataset.field === 'set-kg') showQuickPick(e.target);
+  const f = e.target.dataset && e.target.dataset.field;
+  if (f === 'set-kg' || f === 'set-reps') ui.activeEi = Number(e.target.dataset.ei);
+  if (f === 'set-kg') showQuickPick(e.target);
   else if (!e.target.closest || !e.target.closest('.quick-pick')) hideQuickPick();
 });
 document.addEventListener('focusout', e => {
