@@ -152,6 +152,7 @@ function loadState() {
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
   catch (e) { toast('⚠️ Could not save your data'); }
+  if (typeof Cloud !== 'undefined') Cloud.changed();
 }
 
 let state = loadState();
@@ -847,7 +848,10 @@ function renderBests() {
 
 function renderSettings() {
   const custom = state.exercises.filter(e => e.custom);
+  const cloud = typeof Cloud !== 'undefined';
+  const signedIn = cloud && Cloud.signedIn;
   return `<header class="page-head"><h1>Settings</h1></header>
+    ${cloud ? Cloud.renderCard() : ''}
     <section class="card">
       <h2>⚙️ Preferences</h2>
       <div class="grid-2">
@@ -877,7 +881,9 @@ function renderSettings() {
 
     <section class="card">
       <h2>💾 Backup</h2>
-      <p class="muted small">Your data is stored only in this browser on this device. Download a backup now and then — you can also use it to move your data to another device.</p>
+      <p class="muted small">${signedIn
+        ? 'Your data is synced to your account. You can still download a copy to keep any time.'
+        : 'Your data is stored only in this browser on this device. Sign in above to keep it in the cloud, or download a backup now and then.'}</p>
       <div class="btn-row">
         <button class="btn primary" data-action="export">Download backup</button>
         <label class="btn" for="import-file">Restore backup</label>
@@ -893,12 +899,16 @@ function renderSettings() {
         <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (public domain).
         Muscle diagrams from <a href="https://github.com/giavinh79/react-body-highlighter" target="_blank" rel="noopener">react-body-highlighter</a>
         (MIT License, © 2020 GV79).</p>
+      <p class="muted small"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
       <p class="muted small"><strong>Weight training:</strong> counted from your workout time (the timer, or the duration you type), at about ${kcalFor(STRENGTH_MET, 1)} kcal per minute for your body weight. If no time was logged, it assumes about ${MIN_PER_SET} minutes per set including rest.</p>
     </section>
 
     <section class="card">
       <h2>Danger zone</h2>
-      <button class="btn danger" data-action="reset">Erase all data</button>
+      <div class="btn-row">
+        <button class="btn danger" data-action="reset">Erase all data</button>
+        ${signedIn ? '<button class="btn danger-ghost" data-action="delete-account">Delete my account</button>' : ''}
+      </div>
     </section>`;
 }
 
@@ -1528,7 +1538,8 @@ function importData(file) {
     try { data = normalizeState(JSON.parse(reader.result)); }
     catch (e) { alert("That file isn't a valid backup."); return; }
     const n = Object.keys(data.days).length;
-    if (!confirm(`Restore this backup (${n} days of data)? It will replace everything currently on this device.`)) return;
+    const where = typeof Cloud !== 'undefined' && Cloud.signedIn ? 'on this device and in your account' : 'currently on this device';
+    if (!confirm(`Restore this backup (${n} days of data)? It will replace everything ${where}.`)) return;
     state = data;
     save(); render();
     toast('✅ Backup restored');
@@ -1729,7 +1740,8 @@ const actions = {
   },
   'export'() { exportData(); },
   'reset'() {
-    if (!confirm('Erase ALL your workouts, activities and settings? This cannot be undone.\n\nTip: download a backup first.')) return;
+    const synced = typeof Cloud !== 'undefined' && Cloud.signedIn;
+    if (!confirm(`Erase ALL your workouts, activities and settings${synced ? ' on every device and in your account' : ''}? This cannot be undone.\n\nTip: download a backup first.`)) return;
     state = defaultState();
     save(); render();
     toast('All data erased');
