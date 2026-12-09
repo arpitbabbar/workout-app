@@ -61,6 +61,28 @@
     pre.sql { background: var(--surface-2); border-radius: 10px; padding: 12px; white-space: pre-wrap; word-break: break-all; font-size: 0.8rem; }
     .note { font-size: 0.8rem; color: var(--muted); margin-top: 18px; line-height: 1.5; }
     .empty { color: var(--muted); font-size: 0.88rem; padding: 8px 0; }
+    tr[data-user] { cursor: pointer; }
+    tr[data-user]:hover td { background: var(--surface-2); }
+    .locked { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; font-size: 0.88rem; line-height: 1.5; }
+    .locked code { display: block; margin-top: 6px; font-size: 0.8rem; word-break: break-all; }
+    .feed-day { font-size: 0.78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin: 16px 0 6px; }
+    .feed-day:first-child { margin-top: 0; }
+    .entry { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+    .entry-head { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+    .entry-head .person { font-weight: 700; cursor: pointer; }
+    .entry-head .person:hover { color: var(--accent); }
+    .entry-head span { font-size: 0.8rem; color: var(--muted); }
+    .exlist { list-style: none; padding: 0; margin: 6px 0 0; font-size: 0.85rem; }
+    .exlist li { padding: 3px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+    .exlist .sets { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .exlist .sets s { opacity: .55; text-decoration: none; }
+    .act-line { font-size: 0.85rem; margin-top: 4px; }
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 50; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; padding: 24px 16px; }
+    .sheet { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); width: 100%; max-width: 720px; padding: 16px; }
+    .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+    .sheet-head h2 { margin: 0; }
+    .x { border: 0; background: var(--surface-2); color: var(--text); width: 34px; height: 34px; border-radius: 50%; font-size: 1.1rem; cursor: pointer; flex: none; }
+    .more { width: 100%; margin-top: 6px; }
     @media (max-width: 600px) {
       body { padding: 12px 16px; }
       .tile b { font-size: 1.25rem; }
@@ -171,17 +193,22 @@
     });
 
     document.addEventListener('click', e => {
-      const t = e.target.closest('[id], [data-filter], [data-sort]');
-      if (!t) return;
-      if (t.id === 'back') showSignIn();
-      else if (t.id === 'recheck' || t.id === 'refresh') start();
-      else if (t.dataset.filter) { view.filter = t.dataset.filter; renderPeople(); }
-      else if (t.dataset.sort) {
+      const at = sel => e.target.closest(sel);
+      let t;
+      if (at('#back')) showSignIn();
+      else if (at('#recheck, #refresh')) start();
+      else if ((t = at('[data-filter]'))) { view.filter = t.dataset.filter; renderPeople(); }
+      else if ((t = at('[data-sort]'))) {
         if (view.sort === t.dataset.sort) view.asc = !view.asc;
         else { view.sort = t.dataset.sort; view.asc = t.dataset.sort === 'name'; }
         renderPeople();
       }
+      else if ((t = at('[data-more]'))) { t.disabled = true; t.textContent = 'Loading…'; t.dataset.more === 'feed' ? loadFeed() : loadPerson(); }
+      else if (at('.x') || e.target.classList.contains('overlay')) closePerson();
+      else if ((t = at('[data-user]'))) openPerson(t.dataset.user);
     });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closePerson(); });
+
     document.addEventListener('input', e => {
       if (e.target.id === 'q') { view.q = e.target.value.trim().toLowerCase(); renderPeople(); }
     });
@@ -251,6 +278,8 @@
 
         <section class="card" id="people"></section>
 
+        <section class="card"><h2>Latest activity <span class="muted small">(everyone)</span></h2><div id="feed"></div></section>
+
         <section class="card">
           <h2>Teams (${data.teams.length})</h2>
           ${data.teams.length ? `<div class="scroll"><table>
@@ -270,8 +299,11 @@
 
         <p class="note">Only people who <b>signed in</b> appear here; anyone using the app without an account shows up only in
           <a href="https://us.posthog.com" target="_blank" rel="noopener">PostHog</a>.
-          "Last seen" is the last time their app saved a change to the cloud. Counts only: this page never shows what anyone's workouts contain.</p>`;
+          "Last seen" is the last time their app saved a change to the cloud. Click a person to see their activity.
+          Notes people type are never shown here.</p>`;
       renderPeople();
+      feed = { from: data.today, days: [], ex: {}, first: true };
+      if (data.details_on) loadFeed(); else document.getElementById('feed').innerHTML = lockedNote();
     }
 
     function chart(series) {
@@ -326,7 +358,7 @@
             <th>Last 28 days</th>${th('active_7', 'Active 7d', 'num')}${th('active_30', 'Active 30d', 'num')}
             ${th('workouts_7', 'Workouts 7d', 'num')}${th('workouts', 'Workouts', 'num')}${th('activities', 'Activities', 'num')}
             ${th('sets_done', 'Sets', 'num')}${th('teams', 'Teams', 'num')}<th>Goal</th><th>Extras</th></tr>
-          ${rows.map(x => `<tr>
+          ${rows.map(x => `<tr data-user="${esc(x.id)}" title="Open ${esc(x.name || x.email)}'s activity">
             <td class="who"><b>${esc(x.emoji || '')} ${esc(x.name || '(no name)')}${x.is_me ? '<span class="me">you</span>' : ''}</b><span>${esc(x.email)}</span></td>
             <td>${ago(x.created_at)}</td>
             <td>${ago(x.last_sync)}</td>
@@ -340,6 +372,141 @@
           </tr>`).join('')}
         </table></div>` : '<p class="empty">Nobody matches.</p>'}`;
       if (focused) { const q = document.getElementById('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+    }
+
+    /* ---------- detailed activity (only when switched on in the database) ---------- */
+    const ACT = {
+      walking: ['🚶', 'Walking'], running: ['🏃', 'Running'], cycling: ['🚴', 'Cycling'], swimming: ['🏊', 'Swimming'],
+      badminton: ['🏸', 'Badminton'], tennis: ['🎾', 'Tennis'], squash: ['🥎', 'Squash'], tabletennis: ['🏓', 'Table tennis'],
+      football: ['⚽', 'Football'], cricket: ['🏏', 'Cricket'], basketball: ['🏀', 'Basketball'], yoga: ['🧘', 'Yoga / Stretching'],
+      hiit: ['🔥', 'HIIT'], skipping: ['🪢', 'Skipping rope'], hiking: ['🥾', 'Hiking'], other: ['⭐', 'Other'],
+    };
+    const DEFAULT_UNITS = {
+      plank: 'sec', 'side-plank': 'sec', 'hollow-body-hold': 'sec', 'l-sit': 'sec', 'wall-sit': 'sec', 'dead-hang': 'sec', 'battle-ropes': 'sec',
+      'farmer-s-walk': 'm', 'suitcase-carry': 'm', 'overhead-carry': 'm', 'sled-push': 'm',
+    };
+    let feed = null, person = null;
+    const userById = id => data.users.find(u => u.id === id) || { id, name: '(deleted account)', email: '' };
+    const nameOf = u => `${u.emoji ? u.emoji + ' ' : ''}${u.name || u.email || '(no name)'}`;
+    const num = v => typeof v === 'number' && isFinite(v) ? v : (typeof v === 'string' && v.trim() && isFinite(+v) ? +v : null);
+    const fmtN = n => Number(n).toLocaleString(undefined, { maximumFractionDigits: 1 });
+    const arr = v => Array.isArray(v) ? v : [];
+    const fmtDayLong = s => s === data.today ? 'Today' : s === addDays(data.today, -1) ? 'Yesterday'
+      : parseDay(s).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+
+    function lockedNote() {
+      return `<div class="locked">🔒 <b>Detailed view is switched off.</b> Your privacy policy currently tells people the owner doesn't look at
+        what their workouts contain. Update that sentence in the privacy policy first, then run this line in Supabase → SQL Editor to switch it on:
+        <code>update public.admin_config set show_details = true;</code></div>`;
+    }
+
+    async function fetchActivity(user, from, to) {
+      const r = await db.rpc('admin_activity', { p_user: user, p_from: from, p_to: to });
+      if (r.error) throw new Error(/details_off/.test(r.error.message) ? 'details_off' : r.error.message);
+      return r.data || { days: [], exercises: {} };
+    }
+
+    function setsText(sets, unit) {
+      return arr(sets).filter(st => st && num(st.reps) > 0).map(st => {
+        const kg = num(st.kg), reps = num(st.reps);
+        const tag = { warmup: 'W ', drop: 'D ', failure: 'F ' }[st.type] || '';
+        const v = unit === 'sec' ? `${fmtN(reps)}s` : unit === 'm' ? `${fmtN(reps)} m` : `${fmtN(reps)}`;
+        const txt = tag + (kg ? `${fmtN(kg)}×${v}` : unit === 'reps' ? `${v} reps` : v);
+        return st.done ? esc(txt) : `<s title="not ticked">${esc(txt)}</s>`;
+      }).join(' · ');
+    }
+
+    function entry(row, exMap, showPerson) {
+      const d = row.data || {}, w = d.workout && typeof d.workout === 'object' ? d.workout : null, u = userById(row.user_id);
+      const exs = w ? arr(w.exercises).filter(e => e && typeof e === 'object') : [];
+      const acts = arr(d.activities).filter(a => a && typeof a === 'object');
+      const steps = num(d.steps);
+      if (!exs.length && !acts.length && !(steps > 0)) return '';
+      let vol = 0, sets = 0;
+      const lines = exs.map(e => {
+        const info = exMap[row.user_id + '|' + e.exId] || {};
+        const unit = info.unit || DEFAULT_UNITS[e.exId] || 'reps';
+        for (const st of arr(e.sets)) if (st && num(st.reps) > 0 && st.type !== 'warmup') { sets++; if (unit === 'reps') vol += (num(st.kg) || 0) * num(st.reps); }
+        const name = info.name || String(e.exId || 'Exercise').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());
+        return `<li><b>${esc(name)}</b><span class="sets">${setsText(e.sets, unit) || 'no sets filled in'}</span></li>`;
+      });
+      let mins = num(w && w.duration);
+      if (!mins && w && num(w.startedAt) && num(w.finishedAt) && w.finishedAt > w.startedAt) mins = Math.round((w.finishedAt - w.startedAt) / 60000);
+      const head = [w && exs.length ? esc(w.name || 'Workout') : '', exs.length ? `${exs.length} exercise${exs.length > 1 ? 's' : ''}` : '',
+        sets ? `${sets} sets` : '', vol ? `${fmtN(Math.round(vol))} kg` : '', mins ? `${fmtN(mins)} min` : ''].filter(Boolean).join(' · ');
+      const actLines = acts.map(a => {
+        const [icon, label] = ACT[a.type] || ['⭐', 'Activity'];
+        const bits = [num(a.duration) ? `${fmtN(a.duration)} min` : '', num(a.distance) ? `${fmtN(a.distance)} km` : '', num(a.distanceM) ? `${fmtN(a.distanceM)} m` : '',
+          num(a.laps) ? `${fmtN(a.laps)} laps` : '', num(a.games) ? `${fmtN(a.games)} games` : '', num(a.rounds) ? `${fmtN(a.rounds)} rounds` : '',
+          num(a.elevation) ? `${fmtN(a.elevation)} m up` : '', num(a.steps) ? `${fmtN(a.steps)} steps` : '',
+          a.stroke, a.format, a.style, a.intensity].filter(x => x && typeof x !== 'object').map(x => esc(x));
+        return `<div class="act-line">${icon} <b>${esc(a.type === 'other' && a.label ? a.label : label)}</b>${bits.length ? ' · ' + bits.join(' · ') : ''}</div>`;
+      });
+      return `<div class="entry">
+        <div class="entry-head">${showPerson ? `<b class="person" data-user="${esc(row.user_id)}">${esc(nameOf(u))}</b>` : ''}<span>${head}</span></div>
+        ${lines.length ? `<ul class="exlist">${lines.join('')}</ul>` : ''}${actLines.join('')}
+        ${steps > 0 ? `<div class="act-line">👣 ${fmtN(steps)} steps</div>` : ''}</div>`;
+    }
+
+    function dayGroups(days, exMap, showPerson) {
+      const out = []; let cur = null;
+      for (const row of days) {
+        const html = entry(row, exMap, showPerson);
+        if (!html) continue;
+        if (row.day !== cur) { cur = row.day; out.push(`<div class="feed-day">${esc(fmtDayLong(row.day))}</div>`); }
+        out.push(html);
+      }
+      return out.join('');
+    }
+
+    async function loadFeed() {
+      const el = document.getElementById('feed'), f = feed;
+      const to = f.first ? data.today : addDays(f.from, -1), from = addDays(to, -6);
+      try {
+        const r = await fetchActivity(null, from, to);
+        if (feed !== f) return;
+        f.first = false; f.days.push(...r.days); Object.assign(f.ex, r.exercises); f.from = from;
+        const body = dayGroups(f.days, f.ex, true);
+        el.innerHTML = (body || '<p class="empty">Nothing logged yet.</p>') +
+          `<button class="btn more" data-more="feed">Show the 7 days before ${esc(fmtDay(from))}</button>`;
+      } catch (err) {
+        el.innerHTML = err.message === 'details_off' ? lockedNote() : `<p class="err">${esc(err.message)}</p>`;
+      }
+    }
+
+    function openPerson(id) {
+      const u = userById(id);
+      person = { id, from: data.today, days: [], ex: {}, first: true };
+      const ov = document.createElement('div');
+      ov.className = 'overlay';
+      ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-head"><div><h2>${esc(nameOf(u))}</h2><div class="muted small">${esc(u.email)} · joined ${ago(u.created_at)} · last seen ${ago(u.last_sync)}</div>
+          <div class="small" style="margin-top:6px">${u.workouts} workouts · ${u.activities} activities · ${u.active_30} active days in 30 · ${u.teams} team${u.teams === 1 ? '' : 's'}${u.goal ? ` · goal ${esc(u.goal)}/wk` : ''}</div></div>
+          <button class="x" aria-label="Close">✕</button></div>
+        <div id="person-days">${data.details_on ? '<p class="muted">Loading…</p>' : lockedNote()}</div></div>`;
+      document.body.appendChild(ov);
+      document.body.style.overflow = 'hidden';
+      if (data.details_on) loadPerson();
+    }
+    function closePerson() {
+      const ov = document.querySelector('.overlay');
+      if (ov) ov.remove();
+      document.body.style.overflow = '';
+      person = null;
+    }
+    async function loadPerson() {
+      const p = person, el = document.getElementById('person-days');
+      if (!p || !el) return;
+      const to = p.first ? data.today : addDays(p.from, -1), from = addDays(to, -29);
+      try {
+        const r = await fetchActivity(p.id, from, to);
+        if (person !== p) return;
+        p.first = false; p.days.push(...r.days); Object.assign(p.ex, r.exercises); p.from = from;
+        el.innerHTML = (dayGroups(p.days, p.ex, false) || `<p class="empty">Nothing logged since ${esc(fmtDay(from))}.</p>`) +
+          `<button class="btn more" data-more="person">Show the 30 days before ${esc(fmtDay(from))}</button>`;
+      } catch (err) {
+        el.innerHTML = err.message === 'details_off' ? lockedNote() : `<p class="err">${esc(err.message)}</p>`;
+      }
     }
 
     start();

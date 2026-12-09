@@ -10,6 +10,16 @@ create table if not exists public.admins (
 alter table public.admins enable row level security;
 revoke all on public.admins from public, anon, authenticated;
 
+-- Switch for the detailed activity view (everyone's workouts, sets and activities). Off until you turn it on:
+--   update public.admin_config set show_details = true;
+create table if not exists public.admin_config (
+  id           int primary key default 1 check (id = 1),
+  show_details boolean not null default false
+);
+insert into public.admin_config (id) values (1) on conflict (id) do nothing;
+alter table public.admin_config enable row level security;
+revoke all on public.admin_config from public, anon, authenticated;
+
 -- Turns a day key into a date, or null if it isn't one (so one bad row can't break the dashboard).
 create or replace function public._safe_date(p text) returns date
 language plpgsql immutable set search_path = '' as $$
@@ -105,6 +115,7 @@ begin
     'today', v_today,
     'week_start', v_week,
     'tz', v_tz,
+    'details_on', coalesce((select show_details from public.admin_config where id = 1), false),
     'users', coalesce((select jsonb_agg(to_jsonb(users) order by users.last_sync desc nulls last) from users), '[]'),
     'series', (
       select jsonb_agg(jsonb_build_object(
@@ -140,3 +151,48 @@ end $$;
 
 revoke execute on function public.admin_overview(text) from public, anon;
 grant execute on function public.admin_overview(text) to authenticated;
+
+-- Detailed view: what people logged (workouts with exercises and sets, activities, steps) between two days.
+-- p_user = one person, or null for everyone. Only works while admin_config.show_details is on.
+create or replace function public.admin_activity(p_user uuid, p_from date, p_to date) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_out jsonb;
+begin
+  if not exists (select 1 from public.admins where user_id = auth.uid()) then
+    raise exception 'Not an admin' using errcode = '42501';
+  end if;
+  if not coalesce((select show_details from public.admin_config where id = 1), false) then
+    raise exception 'details_off';
+  end if;
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 62 then
+    raise exception 'Pick a range of up to 62 days';
+  end if;
+
+  with d as (
+    select r.user_id, x.day, r.data
+    from public.records r
+    cross join lateral (select public._safe_date(r.key) as day) x
+    where r.kind = 'day' and not r.deleted and jsonb_typeof(r.data) = 'object'
+      and (p_user is null or r.user_id = p_user)
+      and x.day between p_from and p_to
+  ),
+  used as (
+    select distinct d.user_id, e ->> 'exId' as ex
+    from d cross join lateral jsonb_array_elements(public._jarr(d.data -> 'workout' -> 'exercises')) e
+    where jsonb_typeof(e) = 'object'
+  )
+  select jsonb_build_object(
+    'days', coalesce((select jsonb_agg(jsonb_build_object('user_id', d.user_id, 'day', d.day, 'data', d.data)
+                                       order by d.day desc, d.user_id) from d), '[]'),
+    'exercises', coalesce((select jsonb_object_agg(u.user_id::text || '|' || u.ex,
+                                    jsonb_build_object('name', x.data ->> 'name', 'unit', x.data ->> 'unit'))
+                             from used u
+                             join public.records x on x.user_id = u.user_id and x.kind = 'exercise' and x.key = u.ex
+                                                  and not x.deleted and jsonb_typeof(x.data) = 'object'), '{}')
+  ) into v_out;
+  return v_out;
+end $$;
+
+revoke execute on function public.admin_activity(uuid, date, date) from public, anon;
+grant execute on function public.admin_activity(uuid, date, date) to authenticated;
