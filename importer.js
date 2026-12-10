@@ -94,11 +94,11 @@ const Importer = (() => {
     const keys = header.map(key);
     const find = (...names) => { for (const n of names) { const i = keys.indexOf(n); if (i >= 0) return i; } return -1; };
     const c = {
-      date: find('starttime', 'date', 'workoutdate', 'datetime', 'start', 'day'),
-      end: find('endtime', 'end'),
-      workout: find('title', 'workoutname', 'workout', 'routinename', 'routine', 'workouttitle'),
-      exercise: find('exercisetitle', 'exercisename', 'exercise', 'exercisetype', 'name'),
-      reps: find('reps', 'rep', 'repetitions'),
+      date: find('starttime', 'date', 'workoutdate', 'datetime', 'start', 'day', 'startedat', 'performedat', 'performeddate', 'completedat', 'createdat', 'timestamp', 'workoutstart', 'sessiondate'),
+      end: find('endtime', 'end', 'endedat', 'finishedat', 'workoutend'),
+      workout: find('title', 'workoutname', 'workout', 'routinename', 'routine', 'workouttitle', 'session', 'sessionname'),
+      exercise: find('exercisetitle', 'exercisename', 'exercise', 'exercisetype', 'movement', 'lift', 'name'),
+      reps: find('reps', 'rep', 'repetitions', 'repscount', 'setreps', 'numberofreps'),
       setType: find('settype', 'type'),
       setOrder: find('setorder', 'set', 'setnumber'),
       seconds: find('durationseconds', 'seconds', 'secs', 'time', 'durationsec'),
@@ -106,9 +106,9 @@ const Importer = (() => {
       notes: find('description', 'workoutnotes', 'workoutnote'),
       weightUnit: find('weightunit', 'unit', 'units'),
       distanceUnit: find('distanceunit'),
-      kg: find('weightkg', 'weightkgs', 'kg', 'kgs'),
-      lb: find('weightlbs', 'weightlb', 'lbs', 'lb'),
-      weight: find('weight'),
+      kg: find('weightkg', 'weightkgs', 'kg', 'kgs', 'weightinkg', 'loadkg', 'setweightkg'),
+      lb: find('weightlbs', 'weightlb', 'lbs', 'lb', 'weightinlbs', 'loadlbs', 'setweightlbs'),
+      weight: find('weight', 'setweight', 'load'),
       km: find('distancekm', 'km'),
       miles: find('distancemiles', 'distancemi', 'miles'),
       meters: find('distancem', 'distancemeters', 'meters', 'metres'),
@@ -360,7 +360,7 @@ const Importer = (() => {
   function settingsCard() {
     return `<section class="card">
       <h2>Switching from another app?</h2>
-      <p class="muted small">Bring your workout history from Hevy, Strong, FitNotes or a spreadsheet. Nothing you've already logged here gets changed.</p>
+      <p class="muted small">Bring your workout history from Hevy, Strong, Lyfta, FitNotes or a spreadsheet. Nothing you've already logged here gets changed.</p>
       <div class="btn-row"><button class="btn" data-action="import-open">${icon('upload')}Import workouts</button></div>
     </section>`;
   }
@@ -371,6 +371,7 @@ const Importer = (() => {
       <ul class="session-list import-how">
         <li><span><strong>Hevy</strong><br><span class="muted small">Profile → Settings → Export & Import Data → Export Workouts</span></span></li>
         <li><span><strong>Strong</strong><br><span class="muted small">Settings → Export Strong Data (or Export Workout Data) → CSV</span></span></li>
+        <li><span><strong>Lyfta</strong><br><span class="muted small">Settings → export your workouts as a CSV file</span></span></li>
         <li><span><strong>FitNotes</strong><br><span class="muted small">Settings → Spreadsheet Export</span></span></li>
         <li><span><strong>Anything else</strong><br><span class="muted small">A CSV with a date, exercise, weight and reps column per set</span></span></li>
       </ul>

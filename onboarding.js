@@ -38,7 +38,7 @@ const WHATS_NEW = {
     ['settings', 'Make it yours: pick dark, light or auto, and your accent colour in Settings → Look'],
   ],
   7: [
-    ['upload', 'Switching from Hevy, Strong or FitNotes? Bring your whole workout history: Settings → Import workouts'],
+    ['upload', 'Switching from Hevy, Strong, Lyfta or FitNotes? Bring your whole workout history: Settings → Import workouts'],
   ],
 };
 // Short list for existing users going through setup for the first time

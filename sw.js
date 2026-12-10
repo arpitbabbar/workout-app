@@ -1,5 +1,5 @@
 // Lets the app open without internet. Always tries the network first so updates show up.
-const CACHE = 'workout-tracker-v10';
+const CACHE = 'workout-tracker-v11';
 const FILES = ['./', './index.html', './styles.css', './app.js', './cloud.js', './teams.js', './icons.js', './importer.js', './onboarding.js', './vendor/supabase.js', './vendor/posthog.js', './analytics.js', './privacy.html', './manifest.json', './exercise-data.js', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
