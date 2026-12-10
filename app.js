@@ -869,7 +869,8 @@ function renderHistory() {
     <section class="card">
       <h2>Recent</h2>
       ${recent.length ? `<div class="list">${recent.map(renderRecentDay).join('')}</div>`
-        : `<p class="muted">Nothing logged yet. Your workouts will show up here.</p>`}
+        : `<p class="muted">Nothing logged yet. Your workouts will show up here.</p>
+          <p class="muted small">Used another app before? <a href="#" data-action="import-open">Import your history</a></p>`}
     </section>`;
 }
 
@@ -1119,6 +1120,8 @@ function renderSettings() {
         <input type="file" id="import-file" accept=".json,application/json" hidden>
       </div>
     </section>
+
+    ${typeof Importer !== 'undefined' ? Importer.settingsCard() : ''}
 
     ${cloud ? Cloud.feedbackCard() : ''}
     ${typeof Analytics !== 'undefined' ? Analytics.settingsCard() : ''}

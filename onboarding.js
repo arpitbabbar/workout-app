@@ -5,7 +5,7 @@
    and the "What's new" note after updates.
    ===================================================================== */
 
-const APP_VERSION = 6;
+const APP_VERSION = 7;
 // [icon name from icons.js, text]
 const WHATS_NEW = {
   2: [
@@ -36,6 +36,9 @@ const WHATS_NEW = {
   6: [
     ['sparkles', 'A fresh new look: cleaner screens, proper icons and far fewer emojis'],
     ['settings', 'Make it yours: pick dark, light or auto, and your accent colour in Settings → Look'],
+  ],
+  7: [
+    ['upload', 'Switching from Hevy, Strong or FitNotes? Bring your whole workout history: Settings → Import workouts'],
   ],
 };
 // Short list for existing users going through setup for the first time

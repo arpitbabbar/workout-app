@@ -736,3 +736,7 @@ body.onboarding #app { padding-bottom: calc(32px + env(safe-area-inset-bottom));
 .member-emoji { font-size: 2.4rem; }
 .streak-line { font-size: 1.05rem; margin: 4px 0 0; display: flex; align-items: center; gap: 6px; }
 .streak-line .i { color: var(--accent-ink); }
+
+/* Import sheet: how to export from each app */
+.import-how li { justify-content: flex-start; }
+.import-how li > span:last-child { text-align: left; }
