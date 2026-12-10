@@ -196,14 +196,25 @@ const sortedDates = () => Object.keys(state.days).sort();
 const exById = id => state.exercises.find(e => e.id === id) || { id, name: 'Unknown exercise', muscle: '' };
 // Logged sets that count for records, volume and suggestions (warm-ups don't)
 const filledSets = sets => sets.filter(s => s.reps > 0 && s.type !== 'warmup');
-const SET_TYPES = [undefined, 'warmup', 'drop', 'failure'];
+// Drop sets hang off the set before them (shown as i, ii, iii) and don't count as sets of their own
+const isDrop = s => s.type === 'drop';
+const countedSets = sets => filledSets(sets).filter(s => !isDrop(s));
+// "60×8 → 40×10, 60×8": drop sets join the set they follow
+const fmtSets = (sets, unit) => sets.map((x, i) => (i ? (isDrop(x) ? ' → ' : ', ') : '') + fmtSet(x, unit)).join('');
+const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
+function dropLabels(sets) {
+  let n = 0;
+  return sets.map(s => isDrop(s) ? ROMAN[Math.min(n++, ROMAN.length - 1)] : (n = 0, ''));
+}
+// Tapping the set number cycles through these (drop sets are added with the Drop set button)
+const SET_TYPES = [undefined, 'warmup', 'failure'];
 const SET_TYPE_INFO = {
   warmup: ['W', 'Warm-up set (not counted in records)'], drop: ['D', 'Drop set'], failure: ['F', 'Set to failure'],
 };
-// Position of each set among the working (non-warm-up) sets, or -1 for warm-ups
+// Position of each set among the working sets, or -1 for warm-ups and drop sets
 function workingIndexes(sets) {
   let n = 0;
-  return sets.map(s => s.type === 'warmup' ? -1 : n++);
+  return sets.map(s => s.type === 'warmup' || isDrop(s) ? -1 : n++);
 }
 function fmtElapsed(ms) {
   const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
@@ -227,7 +238,10 @@ function lastSession(exId, beforeDate) {
     if (dates[i] >= beforeDate) continue;
     const w = state.days[dates[i]].workout;
     const ex = w && w.exercises.find(e => e.exId === exId && filledSets(e.sets).length);
-    if (ex) return { date: dates[i], sets: filledSets(ex.sets) };
+    if (ex) {
+      const all = filledSets(ex.sets), work = all.filter(s => !isDrop(s));
+      return { date: dates[i], sets: work.length ? work : all, all };
+    }
   }
   return null;
 }
@@ -308,9 +322,18 @@ function setDefaults(ex, si, date) {
   const s = ex.sets[si];
   const work = workingIndexes(ex.sets)[si];
   const hint = work >= 0 ? setHint(suggestion(ex.exId, date), work) : null;
-  const warm = s.type === 'warmup';
-  const prev = ex.sets.slice(0, si).reverse().find(x => (x.type === 'warmup') === warm && (x.kg != null || x.reps != null));
+  const kind = x => x.type === 'warmup' ? 'warmup' : isDrop(x) ? 'drop' : 'work';
+  // A drop set follows on from the set just before it; other sets copy the last set of their kind
+  const same = isDrop(s) ? x => kind(x) !== 'warmup' : x => kind(x) === kind(s);
+  const prev = ex.sets.slice(0, si).reverse().find(x => same(x) && (x.kg != null || x.reps != null));
   const pick = (...v) => v.find(x => x != null && x !== '') ?? null;
+  if (isDrop(s)) {
+    // About 20% lighter, rounded to the exercise's weight step
+    const step = exPrefs(exById(ex.exId)).step;
+    let kg = prev && prev.kg ? Math.round(prev.kg * 0.8 / step) * step : null;
+    if (kg != null && kg >= prev.kg) kg = prev.kg - step;
+    return { kg: kg > 0 ? Math.round(kg * 100) / 100 : null, reps: prev ? prev.reps : null };
+  }
   return {
     kg: pick(prev && prev.kg, hint && hint.kg),
     reps: pick(hint && hint.reps, prev && prev.reps),
@@ -356,7 +379,7 @@ function workoutVolume(w) {
   let volume = 0, sets = 0;
   for (const ex of w.exercises) {
     const byReps = unitOf(ex.exId) === 'reps';
-    for (const s of filledSets(ex.sets)) { if (byReps) volume += (s.kg || 0) * s.reps; sets++; }
+    for (const s of filledSets(ex.sets)) { if (byReps) volume += (s.kg || 0) * s.reps; if (!isDrop(s)) sets++; }
   }
   return { volume, sets };
 }
@@ -681,15 +704,16 @@ function renderExercise(ex, ei, date, count, act) {
   const last = lastSession(ex.exId, date);
   const sug = suggestion(ex.exId, date);
   const pr = prSetIndex(ex, date);
-  const wi = workingIndexes(ex.sets);
+  const wi = workingIndexes(ex.sets), dl = dropLabels(ex.sets);
   const step = prefs.step, unit = exUnit(info), U = UNITS[unit];
   const rows = ex.sets.map((s, si) => {
     const def = s.done ? {} : setDefaults(ex, si, date);
     const at = `data-ei="${ei}" data-si="${si}"`;
-    const label = si === pr ? icon('trophy') : s.type ? SET_TYPE_INFO[s.type][0] : wi[si] + 1;
+    const drop = isDrop(s);
+    const label = si === pr ? icon('trophy') : drop ? dl[si] : s.type ? SET_TYPE_INFO[s.type][0] : wi[si] + 1;
     const active = act && act.ei === ei && act.si === si;
-    const row = `<div class="set-row${s.done ? ' done' : ''}${active ? ' active' : ''}">
-      <button class="set-no${s.type ? ` type-${s.type}` : ''}" data-action="cycle-set-type" ${at} aria-label="Change set type">${label}</button>
+    const row = `<div class="set-row${drop ? ' drop' : ''}${s.done ? ' done' : ''}${active ? ' active' : ''}">
+      <button class="set-no${s.type ? ` type-${s.type}` : ''}" data-action="cycle-set-type" ${at} aria-label="${drop ? 'Drop set: tap to make it a normal set' : 'Change set type'}">${label}</button>
       <input type="number" inputmode="decimal" step="any" min="0" data-field="set-kg" ${at} value="${s.kg ?? ''}" placeholder="${def.kg ? fmtKg(def.kg) : 'kg'}" aria-label="Weight in kg">
       <input type="number" inputmode="numeric" step="1" min="0" data-field="set-reps" ${at} value="${s.reps ?? ''}" placeholder="${def.reps ?? U.label.toLowerCase()}" aria-label="${U.label}">
       <button class="check" data-action="toggle-done" ${at} aria-label="Mark set done">${icon('check')}</button>
@@ -711,14 +735,15 @@ function renderExercise(ex, ei, date, count, act) {
       </div>
     </div>${unit === 'sec' ? holdButton(ei, si, reps) : ''}`;
   }).join('');
-  const canFill = sug && ex.sets.some(s => !s.done && s.type !== 'warmup' && (s.kg == null || s.reps == null));
+  const canFill = sug && ex.sets.some((s, si) => !s.done && wi[si] >= 0 && (s.kg == null || s.reps == null));
+  const canDrop = unit === 'reps' && ex.sets.length && ex.sets[ex.sets.length - 1].type !== 'warmup';
   return `<div class="exercise">
     <div class="ex-head">
       <div class="ex-main">
         <button class="thumb-btn" data-action="exercise-info" data-id="${esc(ex.exId)}" aria-label="How to do ${esc(info.name)}">${exThumb(info)}</button>
         <div>
           <button class="ex-name" data-action="exercise-info" data-id="${esc(ex.exId)}">${esc(info.name)} <span class="info-i">${icon('info')}</span></button>
-          <div class="muted small">${last ? `Last time (${shortDate(last.date)}): ${last.sets.map(x => fmtSet(x, unit)).join(', ')}` : 'First time logging this one'}</div>
+          <div class="muted small">${last ? `Last time (${shortDate(last.date)}): ${fmtSets(last.all, unit)}` : 'First time logging this one'}</div>
           ${info.note ? `<div class="ex-note">${icon('sticky-note')}${esc(info.note)}</div>` : ''}
         </div>
       </div>
@@ -737,6 +762,7 @@ function renderExercise(ex, ei, date, count, act) {
     ${rows}
     <div class="ex-foot">
       <button class="btn ghost small" data-action="add-set" data-ei="${ei}">${icon('plus')}Add set</button>
+      ${canDrop ? `<button class="btn ghost small" data-action="add-drop" data-ei="${ei}" title="Add a lighter set straight after the last one">${icon('corner-down-right')}Drop set</button>` : ''}
       ${unit === 'reps' ? `<button class="btn ghost small" data-action="open-plates" data-ei="${ei}" title="Plates & warm-up">${icon('calculator')}Plates</button>` : ''}
       ${count > 1 ? `<span class="move">
         <button class="icon-btn small" data-action="move-exercise" data-ei="${ei}" data-dir="-1" ${ei === 0 ? 'disabled' : ''} aria-label="Move up">${icon('arrow-up')}</button>
@@ -915,7 +941,7 @@ function muscleSets(days) {
     const d = getDay(addDays(todayStr(), -i));
     if (!d || !d.workout) continue;
     for (const ex of d.workout.exercises) {
-      const n = filledSets(ex.sets).length;
+      const n = countedSets(ex.sets).length;
       if (!n) continue;
       const m = exMuscles(exById(ex.exId));
       for (const x of m.primary) sets[x] = (sets[x] || 0) + n;
@@ -1017,7 +1043,7 @@ function renderExerciseProgress() {
     <h3>Recent sessions</h3>
     <ul class="session-list">
       ${sessions.slice(-5).reverse().map(s => `<li><span>${fmtDate(s.date, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-        <span>${s.sets.map(x => fmtSet(x, unit)).join(', ')}</span></li>`).join('')}
+        <span>${fmtSets(s.sets, unit)}</span></li>`).join('')}
     </ul>
   </section>`;
 }
@@ -1505,7 +1531,7 @@ function workoutSummary(date) {
     const pr = prSetIndex(ex, date) >= 0;
     if (pr) prs++;
     if (info.muscle && !muscles.includes(info.muscle)) muscles.push(info.muscle);
-    exercises.push({ name: info.name, sets: sets.length, best, pr, unit: exUnit(info) });
+    exercises.push({ name: info.name, sets: countedSets(ex.sets).length || sets.length, best, pr, unit: exUnit(info) });
     for (const x of sets) totals[exUnit(info)] += x.reps;
   }
   return {
@@ -1972,12 +1998,25 @@ const actions = {
   },
   'add-set'({ ei }) {
     const sets = currentWorkout().exercises[ei].sets;
-    const prev = sets[sets.length - 1];
+    // Copy the last working set (not a lighter drop set)
+    const prev = [...sets].reverse().find(s => !s.type || s.type === 'failure') || sets[sets.length - 1];
     sets.push({ kg: prev ? prev.kg : null, reps: prev ? prev.reps : null, done: false });
     save(); render();
   },
+  'add-drop'({ ei }) {
+    const sets = currentWorkout().exercises[ei].sets, last = sets[sets.length - 1];
+    if (!last || last.type === 'warmup') { toast('Add a normal set first'); return; }
+    sets.push({ kg: null, reps: null, done: false, type: 'drop' });
+    ui.activeEi = Number(ei);
+    save(); render();
+  },
   'remove-set'({ ei, si }) {
-    withUndo('Set removed', ui.date, () => { currentWorkout().exercises[ei].sets.splice(si, 1); save(); render(); });
+    // Removing a set also removes the drop sets hanging off it
+    const sets = currentWorkout().exercises[ei].sets, i = Number(si);
+    let n = 1;
+    if (!isDrop(sets[i])) while (sets[i + n] && isDrop(sets[i + n])) n++;
+    const msg = n > 1 ? `Set and ${n - 1} drop set${n > 2 ? 's' : ''} removed` : 'Set removed';
+    withUndo(msg, ui.date, () => { currentWorkout().exercises[ei].sets.splice(i, n); save(); render(); });
   },
   'step'({ ei, si, f, d }) {
     const ex = currentWorkout().exercises[ei], s = ex.sets[si];
@@ -2202,8 +2241,9 @@ function quickPickWeights(ex, si, current) {
   const work = workingIndexes(ex.sets)[si];
   const hint = work >= 0 ? setHint(suggestion(ex.exId, ui.date), work) : null;
   const prev = ex.sets.slice(0, si).reverse().find(s => s.kg > 0);
-  // What you typed, else the set before (today's choice), else today's suggestion
-  const base = current > 0 ? current : (prev && prev.kg) || (hint && hint.kg) || 0;
+  const dropKg = isDrop(ex.sets[si]) ? setDefaults(ex, Number(si), ui.date).kg : null;
+  // What you typed, else (for a drop set) ~20% lighter, else the set before, else today's suggestion
+  const base = current > 0 ? current : dropKg || (prev && prev.kg) || (hint && hint.kg) || 0;
   if (!base) return { base: 0, weights: [5, 10, 15, 20, 25, 30, 40] };
   return { base, weights: [-2, -1, 0, 1, 2].map(n => Math.round((base + n * step) * 100) / 100).filter(v => v > 0) };
 }

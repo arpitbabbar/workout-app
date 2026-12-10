@@ -269,6 +269,11 @@ a { color: var(--accent-ink); font-weight: 600; text-decoration: none; }
 .set-no.type-warmup { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
 .set-no.type-drop { color: var(--info); background: color-mix(in srgb, var(--info) 15%, transparent); }
 .set-no.type-failure { color: var(--danger); background: color-mix(in srgb, var(--danger) 15%, transparent); }
+/* Drop sets sit under the set they belong to */
+.set-row.drop { grid-template-columns: 34px 1fr 1fr 58px 30px; margin-top: -2px; }
+.set-row.drop .set-no { height: 38px; font-size: 0.85rem; font-style: italic; margin-left: 10px; width: 24px; border-radius: 0 0 0 10px; background: transparent; border-left: 2px solid color-mix(in srgb, var(--info) 55%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--info) 55%, transparent); align-self: start; }
+.set-row.drop input, .set-row.drop .check { height: 40px; padding-top: 8px; padding-bottom: 8px; font-size: 16px; }
+.set-row.drop input { margin-left: 8px; width: calc(100% - 8px); }
 .ex-note {
   margin-top: 6px; font-size: 0.85rem; padding: 4px 10px; border-radius: 8px;
   background: color-mix(in srgb, var(--warn) 14%, transparent); display: inline-flex; gap: 6px; align-items: center;

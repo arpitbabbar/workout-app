@@ -5,7 +5,7 @@
    and the "What's new" note after updates.
    ===================================================================== */
 
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 // [icon name from icons.js, text]
 const WHATS_NEW = {
   2: [
@@ -39,6 +39,9 @@ const WHATS_NEW = {
   ],
   7: [
     ['upload', 'Switching from Hevy, Strong, Lyfta or FitNotes? Bring your whole workout history: Settings → Import workouts'],
+  ],
+  8: [
+    ['corner-down-right', 'Drop sets: tap Drop set under an exercise. They sit under their set as i, ii, iii and start about 20% lighter'],
   ],
 };
 // Short list for existing users going through setup for the first time
